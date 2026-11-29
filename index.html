@@ -237,7 +237,7 @@ const API = 'https://api.hyperliquid.xyz/info', NTFY = 'https://ntfy.sh', BOLSA 
 const DEXES = ['io', 'xyz'];
 // 26/11/2026: el tope total es −45 (desde el 25/11) y el de órdenes se cuenta POR MERCADO (el motor opera hasta 6 a la
 // vez): 3 filas por lado y la salida. Los frenos puestos en la bolsa no cuentan.
-const TOPE_DIA = 10, TOPE_TOTAL = 45, POSICION_MAX = 605, ORDENES_MAX = 7;
+const TOPE_DIA = 15, TOPE_TOTAL = 60, POSICION_MAX = 605, ORDENES_MAX = 7;   // 29/11: −15 y −60 con su OK
 const OBJETIVO_DIA = 30;   // 27/11 (mesa crítica): «Hoy con plata» se mide contra el objetivo de ella, 30 USD por día
 const app = document.getElementById('app');
 const zona = { timeZone: 'America/Argentina/Buenos_Aires' };
@@ -626,18 +626,61 @@ function lugaresDe(n) {
   const ops = (xs) => (Array.isArray(xs) ? xs.filter((o) => o && typeof o === 'object' && o.m != null) : []), fee = (y) => (y && typeof y === 'object' && typeof y.fee === 'number' ? Math.max(0, y.fee) : 0);
   const out = [], x = extDe(n), op = ops(n.camino && n.camino.opera);
   if (x || op.length || fee(n.ext)) out.push({ n: EXT, ext: true, x, op, fee: fee(n.ext) });
-  for (const l of Array.isArray(n.lugares) ? n.lugares : []) {
+  for (const l of [...(Array.isArray(n.lugares) ? n.lugares : []), ...lugaresCortos(n.lc)]) {
     if (!l || typeof l !== 'object' || typeof l.n !== 'string' || !l.n.trim() || l.n === EXT) continue;
     const y = { n: l.n.trim().slice(0, 20), x: typeof l.vale === 'number' && l.visto > 0 ? l : null, op: ops(l.op), fee: fee(l) };
     if (y.x || y.op.length || y.fee) out.push(y);   // un lugar sin nada que se entienda no se muestra
   }
   return out;
 }
+// 28/11 17:30: con muchos lugares operando a la vez, la PC los manda en corto (n.lc: sin los nombres de los campos y con las
+// horas en segundos desde lc.t; motor/celu-novedades.mjs, enCorto). Acá se vuelven a armar como los de n.lugares.
+function lugaresCortos(c) {
+  if (!c || typeof c !== 'object' || !(c.t > 0) || !Array.isArray(c.l)) return [];
+  const T = (s) => (typeof s === 'number' ? c.t + s * 1000 : null), num = (v) => (typeof v === 'number' ? v : 0);
+  return c.l.filter((a) => Array.isArray(a) && typeof a[0] === 'string').map(([n, fee, x, ops]) => {
+    const l = { n };
+    if (num(fee)) l.fee = fee;
+    if (Array.isArray(x) && typeof x[0] === 'number') {
+      const [vale, lleva, desde, visto, corre, tope, ordenes, pos, limp, motivo, parar] = x;
+      Object.assign(l, { vale, visto: T(visto), corre: !!corre, ordenes: num(ordenes), pos: num(pos) });
+      if (typeof lleva === 'number') l.lleva = lleva;
+      if (typeof desde === 'number') l.desde = T(desde);
+      if (num(tope) > 0) l.tope = tope;
+      if (num(limp) > 0) { l.limp = limp; l.motivo = typeof motivo === 'string' ? motivo : ''; }
+      if (parar) l.parar = 1;
+    }
+    l.op = (Array.isArray(ops) ? ops : []).filter((o) => Array.isArray(o) && o[0] != null).map(([m, corre, usd, puestas, vence, quieto, hasta, fin, visto]) => {
+      const o = { m, corre: !!corre, visto: corre ? c.t : T(visto), usd: num(usd), puestas: num(puestas) };
+      if (typeof quieto === 'string' && quieto) o.quieto = quieto;
+      if (typeof hasta === 'string' && hasta) o.hasta = hasta;
+      if (typeof vence === 'number') o.vence = T(vence);
+      if (fin) o.fin = 1;
+      return o;
+    });
+    return l;
+  });
+}
 // Nada en juego en ese lugar: el guardián vio la cuenta sin órdenes ni posición, y ningún programa suyo corre.
 const quietaDelTodo = (l) => !!l.x && !(l.x.ordenes > 0) && !l.x.pos && !l.op.some((o) => o.corre);
 // El lugar que dice la PC en un programa («lugar»: 'extended', 'hibachi', 'reya'…), con su nombre.
-const NOMBRE_LUGAR = { extended: 'Extended', hibachi: 'Hibachi', reya: 'Reya' };
+const NOMBRE_LUGAR = { extended: 'Extended', hibachi: 'Hibachi', reya: 'Reya', apex: 'Apex Omni', edgex: 'edgeX', predictfun: 'predict.fun' };
 const nombreLugar = (k) => NOMBRE_LUGAR[k] || (String(k).charAt(0).toUpperCase() + String(k).slice(1, 20));
+// 28/11 17:30: con más de 4 lugares fuera de Hyperliquid (Extended, Hibachi y los seis nuevos), sus topes y su plata uno por
+// uno ocupan cuatro renglones en «Ganancia de hoy» y «Plata» y sacan «Frenar todo» de la primera pantalla de un teléfono
+// chico: van juntos (lo de cada uno está en su tarjeta de «Ver más detalle»). Hasta 4, como siempre.
+function topesDichos(topes) {
+  if (!topes.length) return '';
+  if (topes.length <= 4) return ` (y ${topes.map(([t, n]) => `−${redondo(t)} en ${n}`).join(' y ')})`;
+  const por = new Map(); for (const [t, n] of topes) { const k = redondo(t); por.set(k, [...(por.get(k) || []), n]); }
+  if (por.size === 1) return ` (y −${[...por.keys()][0]} en cada uno de ${topes.length} lugares)`;
+  return ` (y ${[...por].map(([k, ns]) => `−${k} en ${ns.length > 2 ? ns.length + ' lugares' : ns.join(' y ')}`).join(' y ')})`;
+}
+function plataDeLugares(conX, viejo) {
+  if (conX.length <= 4) return conX.map((l) => ` · ${l.n} ${dos(l.x.vale)}${viejo(l.x)}`).join('');
+  const suma = conX.reduce((s, l) => s + l.x.vale, 0), viejos = conX.filter((l) => viejo(l.x));
+  return ` · ${conX.length} lugares más ${dos(suma)}` + (viejos.length ? ` (${viejos.length === 1 ? 'el dato de ' + viejos[0].n : viejos.length + ' con datos'} de ${cuandoEs(Math.min(...viejos.map((l) => l.x.visto)))})` : '');
+}
 function bloquePlata() {
   if (!plataHL) return null;
   const n = N.dato, ls = lugaresDe(n), conX = ls.filter((l) => l.x);
@@ -655,7 +698,7 @@ function bloquePlata() {
     if (lleva != null) { total += lleva; if (deHoy) hoy += lleva; else sinContar.push([`sin contar ${l.n}: su cuenta se mide desde ${l.x.desde > 0 ? cuandoEs(l.x.desde) : 'otro día'}`]); }
     // El tope de cada lugar (el de su programa) se dice sólo cuando está en juego: órdenes, posición o el programa operando.
     const enJuego = l.x.ordenes > 0 || !!l.x.pos || l.op.some((o) => o.corre && !o.quieto && o.usd > 0);
-    if (enJuego && l.x.tope > 0) topes.push(`−${redondo(l.x.tope)} en ${l.n}`);
+    if (enJuego && l.x.tope > 0) topes.push([l.x.tope, l.n]);
   }
   const viejo = (x) => (!N.fresco || !x.corre ? ` (dato de ${cuandoEs(x.visto)})` : '');
   // El tope de hoy: el del día, salvo que lo que queda del tope total sea menos. «Quedan»: lo que falta para el tope total,
@@ -666,13 +709,13 @@ function bloquePlata() {
   const saldo = plataHL.saldo + conX.reduce((s, l) => s + l.x.vale, 0) + anotada.reduce((s, p) => s + p[1], 0);
   return el('section', { class: 'tarjeta plata', 'aria-label': 'La plata' },
     fila('Ganancia de hoy', usd(hoy), clase(hoy), [
-      [`objetivo +${OBJETIVO_DIA} · tope −${redondo(maxHL)}` + (topes.length ? ` (y ${topes.join(' y ')})` : '') + ` · comisiones ${dos(fee)}`],
+      [`objetivo +${OBJETIVO_DIA} · tope −${redondo(maxHL)}` + topesDichos(topes) + ` · comisiones ${dos(fee)}`],
       plataHL.fee < -0.005 ? [`Hyperliquid te devolvió ${dos(-plataHL.fee)}`] : null,
       ...sinContar,
       d && d.nivel > 0 ? [`🔔 Llegó a +${d.nivel} USD a las ${hora(d.cuando)}`, true] : null,   // la campanita, escrita (el sonido nunca es la única señal)
     ]),
     fila('Ganancia total', usd(total), clase(total), [[`tope −${TOPE_TOTAL} · quedan ${dos(quedan)}`], plataHL.completo ? null : ['faltan operaciones viejas: la bolsa no las dio todas']]),
-    fila('Plata', plano(saldo), '', [[`Hyperliquid ${dos(plataHL.saldo)}` + conX.map((l) => ` · ${l.n} ${dos(l.x.vale)}${viejo(l.x)}`).join('') + anotada.map((p) => ` · ${p[0]} ${dos(p[1])}` + (typeof p[2] === 'string' && p[2] ? ` (${p[2]})` : '')).join('')]]),
+    fila('Plata', plano(saldo), '', [[`Hyperliquid ${dos(plataHL.saldo)}` + plataDeLugares(conX, viejo) + anotada.map((p) => ` · ${p[0]} ${dos(p[1])}` + (typeof p[2] === 'string' && p[2] ? ` (${p[2]})` : '')).join('')]]),
   );
 }
 
