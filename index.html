@@ -58,6 +58,7 @@ h1 { font-size: var(--f15); font-weight: 600; color: var(--suave); margin: 4px 0
 .frenoslot:empty { display: none; }
 .estado p.bien { font-size: var(--f17); font-weight: 600; line-height: 1.3; margin: 0 2px; overflow-wrap: anywhere; }
 .estado p.bien.gris { color: var(--suave); font-weight: 400; }
+.estado p.bien .tick { color: var(--graf-gana); font-weight: 700; }   /* 01/12 14:00: «Programas ✔», el tick en verde */
 .estado .luzdet:last-child { margin-bottom: 0; }
 .luzdet { border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; border: 2px solid; }
 .luzdet .tit { font-size: var(--f17); font-weight: 700; line-height: 1.25; }
@@ -442,11 +443,11 @@ function pintarEstado() {
   const ps = problemas(), canal = !!leerCanal(), m = L.motor;
   cabeza.classList.toggle('cajas', ps.length > 0);   // con una caja de algo que falla, «Frenar todo» va debajo y a la izquierda, como antes
   if (!ps.length) {
-    let txt, gris = false;
-    if (!m || m.corto === 'Leyendo') { txt = '… Leyendo la cuenta…'; gris = true; }
-    else if (canal && C.pc !== 'contesta') { txt = '… Preguntándole a la PC…'; gris = true; }
-    else txt = '✔ ' + (canal ? 'Los programas andan.' + (m.corto !== 'Operando' && m.corto !== 'En orden' ? ' ' + punto(m.titulo) : '') : punto(m.titulo)) + (nadaAhora ? ' No te toca nada.' : '');
-    estadoEl.replaceChildren(el('p', { class: 'bien' + (gris ? ' gris' : ''), role: 'status' }, txt));
+    // 01/12 14:00 (ella: «programas y un tick verde, no más texto»): si todo anda, «Programas ✔» con el tick en verde, y nada
+    // más (antes: «✔ Los programas andan. No te toca nada.»). Mientras lee la cuenta o le pregunta a la PC, «Programas …» en
+    // gris. Lo que falla sigue en sus cajas, con qué pasa y qué hacer.
+    const sabe = !!m && m.corto !== 'Leyendo' && !(canal && C.pc !== 'contesta');
+    estadoEl.replaceChildren(el('p', { class: 'bien' + (sabe ? '' : ' gris'), role: 'status', 'aria-label': sabe ? 'Programas: andan' : 'Programas: leyendo' }, 'Programas ', el('span', { class: sabe ? 'tick' : '' }, sabe ? '✔' : '…')));
   } else {
     const cajas = ps.map((x) => el('div', { class: 'luzdet ' + x.tipo, role: 'status' }, el('div', { class: 'tit' }, SIGNO[x.tipo] + ' ' + x.titulo), ...(x.texto || []).map((t) => el('p', {}, t))));
     if (nadaAhora) cajas[cajas.length - 1].append(el('p', {}, 'No te toca nada.'));
