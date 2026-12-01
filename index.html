@@ -99,6 +99,22 @@ ul.apagados li { padding: 9px 0; border-top: 1px solid var(--borde); font-size: 
 ul.apagados li b { color: var(--texto); }
 ul.ultimas .que { overflow-wrap: anywhere; }
 ul.ultimas li.corte { display: block; color: var(--suave); }
+/* 01/12 13:30: «Lo que está haciendo» y «Actividades ahora» */
+p.bajada { margin: -2px 2px 8px; font-size: var(--f17); line-height: 1.35; color: var(--suave); }
+ul.ultimas .que b, ul.mercados .que b { color: var(--texto); }
+ul.ultimas li.suma { font-weight: 700; }
+ul.ultimas li.suma .que { color: var(--texto); }
+.pliegues.opsmas, .pliegues.actmas { margin-top: 10px; }
+.pliegue-cuerpo ul.apagados { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; }
+.pliegue-cuerpo ul.apagados li:first-child { border-top: 0; }
+.sesion { margin-top: 18px; }
+.sesion p { margin: 8px 2px 0; font-size: var(--f17); line-height: 1.35; color: var(--suave); }
+.sesion p.fuerte { margin: 0 2px; color: var(--texto); font-weight: 600; }
+.sesion p.fuerte + button.otro { margin-top: 10px; }
+.sesion button.otro:first-child { margin-top: 0; }
+button.interruptor { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin-top: 12px; padding: 8px 4px; font: inherit; font-size: var(--f17); font-weight: 600; text-align: left; color: var(--texto); background: none; border: 0; }
+button.interruptor .caja { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: calc(30px * var(--u)); height: calc(30px * var(--u)); border: 2px solid var(--suave); border-radius: 8px; font-weight: 700; }
+button.interruptor[aria-checked="true"] .caja { background: var(--texto); color: var(--tarjeta); border-color: var(--texto); }
 /* LOS DESPLEGABLES (01/12/2026, ella: «lo demás con desplegables»). Uno por tema, cerrados al abrir la página. Cada uno es un
    renglón entero que se toca (56 o más de alto), dice con un verbo qué pasa («Ver la plata por lugar») y lleva una flechita
    quieta. Lo que estaba en «Ver más detalle» (28/11) está repartido acá: nada se borró. */
@@ -325,7 +341,13 @@ body.tapado main { visibility: hidden; }
 // motor/analisis/total-de-todo.mjs. La página lee sola lo que vale Hyperliquid (USDC + las otras fichas al precio de hoy + lo
 // abierto) y la PC manda el resto en «caja» (motor/celu-novedades.mjs): total = Hyperliquid + caja.resto − caja.entro, y
 // hoy = total − caja.base (el total anotado justo antes de las 00:00). Si falta la caja o su base, lo dice y no inventa.
-const API = 'https://api.hyperliquid.xyz/info', NTFY = 'https://ntfy.sh', BOLSA = 'https://app.hyperliquid.xyz/trade';
+// 01/12/2026 13:30: MÁS SIMPLE OTRA VEZ (ella: «el motor: está muy complicado: está bien: el gráfico, el número de hoy, el número
+// general. Luego: lo que está haciendo, primero las diez operaciones y cuánto dejó cada una, desplegable para más; luego
+// actividades ahora: lista de las 5 actividades que corren y desplegable para más. botón para dejar sesión iniciada aunque el
+// celu se cierre»). En este orden: «Te toca» (si hay), el estado con «Frenar todo» chico, «Hoy» y «En total», el gráfico, «Lo
+// que está haciendo» (las 10 últimas que cerraron, con cuánto dejó cada una; la PC manda las de los otros lugares cuando se le
+// pregunta «ops»), «Actividades ahora» (las 5 que corren), la sesión, y «Ver más detalle» en un solo renglón.
+const API ='https://api.hyperliquid.xyz/info', NTFY = 'https://ntfy.sh', BOLSA = 'https://app.hyperliquid.xyz/trade';
 const DEXES = ['io', 'xyz'];
 // 01/12: las posiciones se leen también en la bolsa principal (''), como hace total-de-todo.mjs: lo abierto ahí también es
 // plata de la cuenta. Las órdenes se siguen leyendo donde opera el motor (io y xyz).
@@ -457,6 +479,7 @@ async function preguntarPC() {
   try { await publicar(canal, 'estado ' + id); r = await esperarRespuesta(canal, 'estado', id, 25); } catch { /* sin señal */ }
   C.pc = r ? 'contesta' : 'callada'; C.r = r; C.cuando = Date.now(); recibirNovedades(r); preguntando = false; pintarControl();
   if (ultimoDato) pintar(ultimoDato);   // 26/11: lo que dice la PC de cada mercado se ve en el momento, no un minuto después
+  if (r) pedirOps();   // 01/12 13:30: después, las últimas operaciones cerradas de los otros lugares («Lo que está haciendo»)
 }
 async function frenarTodo() {
   const canal = leerCanal(); if (!canal) return;
@@ -1179,35 +1202,39 @@ function pintarMercados() {
           if (x && typeof x.lleva === 'number') mas.push(`lleva ${usd(x.lleva)}` + (x.desde > 0 ? ` desde ${cuandoCorto(x.desde)}` : ''));
         }
       }
-      filas.push({ m: String(o.m) + ' (' + l.n + ')', lugar: l.n, mercado: String(o.m), alerta, que, cuando, activo, mas: mas.join(' · ') });
+      // (01/12 13:30) cada mercado que corre es una actividad: un programa con varios («XLM WIF KR200», PopDEX) va en un renglón
+      // por mercado. Lo que se sabe de cada uno es que su programa opera (las órdenes puestas y la posición son de la cuenta
+      // entera, no de cada mercado): «operando», o lo que diga el programa si está quieto.
+      const ms = activo && !alerta ? mercadosDe(o.m) : [];
+      if (ms.length > 1) for (const m1 of ms) filas.push({ m: m1 + ' (' + l.n + ')', lugar: l.n, mercado: m1, alerta, que: o.corre && !o.quieto ? 'operando' : que, cuando, activo, mas: mas.join(' · ') });
+      else filas.push({ m: String(o.m) + ' (' + l.n + ')', lugar: l.n, mercado: String(o.m), alerta, que, cuando, activo, mas: mas.join(' · ') });
     }
   }
-  if (!filas.length) { mercadosEl.replaceChildren(); return; }
-  // 01/12 (ella: «qué está haciendo»): arriba, un renglón por cada cosa que opera AHORA (órdenes puestas, una posición, o su
-  // programa operando), de todos los lugares. Lo apagado o en pausa va junto, en UN renglón que se despliega y los lista con
-  // su porqué (antes, un renglón gris por cada uno).
-  const activos = filas.filter((f) => f.activo), quietos = filas.filter((f) => !f.activo);
-  const lista = el('ul', { class: 'ops mercados' });
-  for (const f of activos) lista.append(el('li', { class: 'activo' }, el('span', { class: 'que' }, el('b', {}, f.m), ' · ' + f.que), ...(f.cuando ? [el('span', { class: 'cuando' }, f.cuando)] : []), ...(f.mas ? [el('span', { class: 'mas' }, f.mas)] : [])));
+  // 01/12 13:30 · «ACTIVIDADES AHORA» (ella, 13:13: «luego actividades ahora: lista de las 5 actividades que corren y
+  // desplegable para más»). Antes («Qué está haciendo», 01/12 02:00): la sección entera era un desplegable cerrado, con un
+  // resumen; abierta, un renglón por cosa que opera con sus números debajo. Ahora, a la vista: las primeras 5 que corren, UN
+  // renglón cada una («KR200 · PopDEX · esperando para entrar», con el «hasta…» a la derecha); lo que quedó abierto sin su
+  // programa (✖) va primero. Debajo, en desplegables: «Ver las otras N que corren» y «Ver los N apagados o en pausa». Los
+  // números de cada una (de cuánto son sus órdenes, cuántas operaciones lleva, cuánto lleva) siguen en «Más detalle» (cada
+  // lugar con su tarjeta y «Cada mercado, con todo») y en «Hoy → Ver cómo fue el día».
+  if (!filas.length && !dato) { mercadosEl.replaceChildren(); return; }   // todavía no se leyó nada
+  const ACT_VER = 5;
+  const activos = filas.filter((f) => f.activo).sort((a, b) => (b.alerta ? 1 : 0) - (a.alerta ? 1 : 0) || (a.lugar === 'Hyperliquid') - (b.lugar === 'Hyperliquid'));
+  const quietos = filas.filter((f) => !f.activo);
+  // data-m y data-q: el nombre corto y lo que hace, para las pruebas (motor/celu/prueba/probar.mjs: «OAI · esperando para entrar hasta 10:45»)
+  const renglon = (f) => el('li', { class: 'activo', 'data-m': f.m, 'data-q': f.que + (f.cuando ? ' ' + f.cuando : '') }, el('span', { class: 'que' }, el('b', {}, f.mercado), ` · ${f.lugar} · ${f.que}`), ...(f.cuando ? [el('span', { class: 'cuando' }, f.cuando)] : []));
+  const lista = el('ul', { class: 'ops mercados' }, ...activos.slice(0, ACT_VER).map(renglon));
   if (!activos.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, 'Ahora no hay nada operando.')));
+  const masAct = [];
+  if (activos.length > ACT_VER) {
+    const otros = activos.slice(ACT_VER);
+    masAct.push(...pliegue('actmas', 'Las otras que corren', otros.length === 1 ? 'la otra que corre' : `las otras ${otros.length} que corren`, () => [el('ul', { class: 'ops mercados' }, ...otros.map(renglon))]));
+  }
   if (quietos.length) {
     const cuales = () => [el('ul', { class: 'apagados' }, ...quietos.map((f) => el('li', {}, el('b', {}, f.m), ' · ' + f.que + (f.cuando ? ' ' + f.cuando : ''))))];
-    lista.append(el('li', { class: 'plegado' }, ...pliegue('apagados', 'Apagados o en pausa', quietos.length === 1 ? 'el que está apagado o en pausa' : `los ${quietos.length} apagados o en pausa`, cuales, { adentro: true })));
+    masAct.push(...pliegue('apagados', 'Apagados o en pausa', quietos.length === 1 ? 'el que está apagado o en pausa' : `los ${quietos.length} apagados o en pausa`, cuales));
   }
-  // 01/12 02:00 (ella: «que está haciendo que sea todo desplegable»): la sección entera es un desplegable, cerrado al abrir la
-  // página. A la vista queda su resumen: qué opera (el mercado en Hyperliquid, el lugar en los demás), lo que quedó abierto sin
-  // su programa (✖, siempre a la vista) y cuántos están apagados o en pausa. Abierto, lo de antes: un renglón por cada cosa
-  // que opera, con sus números, y los apagados en su propio desplegable.
-  // (01/12 02:40, la sesión principal: «"Operan: JP225 y PopDEX · 16 apagados o en pausa": jerga») el resumen dice en castellano
-  // qué opera y dónde, lugar por lugar con sus mercados («Opera en PopDEX (XLM, GRAM, WIF, MON) y en Hyperliquid (JP225).»),
-  // Hyperliquid al final; sin contar los apagados (están adentro).
-  const porLugar = new Map();
-  for (const f of activos) if (!f.alerta) { if (!porLugar.has(f.lugar)) porLugar.set(f.lugar, []); porLugar.get(f.lugar).push(...mercadosDe(f.mercado)); }
-  const orden = [...porLugar.keys()].sort((a, b) => (a === 'Hyperliquid') - (b === 'Hyperliquid'));
-  const enLugar = (n) => { const ms = [...new Set(porLugar.get(n))]; return `en ${n}` + (ms.length ? ` (${ms.length > 6 ? ms.slice(0, 5).join(', ') + ` y ${ms.length - 5} más` : ms.join(', ')})` : ''); };
-  const dichos = orden.length > 3 ? [...orden.slice(0, 2).map(enLugar), `en ${orden.length - 2} lugares más`] : orden.map(enLugar);
-  const resumen = [dichos.length ? `Opera ${conY(dichos)}.` : activos.length ? '' : 'Ahora no opera nada.', ...activos.filter((f) => f.alerta).map((f) => f.alerta + '.')].filter(Boolean).join(' ');
-  mercadosEl.replaceChildren(el('h2', {}, 'Qué está haciendo'), ...pliegue('quehace', 'Qué está haciendo', 'el detalle de cada uno', () => [lista], { resumen, clase: 'quehace' }));
+  mercadosEl.replaceChildren(el('h2', {}, 'Actividades ahora'), lista, ...(masAct.length ? [el('div', { class: 'pliegues actmas' }, ...masAct)] : []));
 }
 
 // ---------- «VER MÁS DETALLE» (28/11/2026) ----------
@@ -1238,16 +1265,19 @@ function pintarMas() {
   como.push(grafMotor ? 'El gráfico «Ganancia por día» es de todo el motor. Hoy es el mismo número de arriba (lo que valen hoy todas las cuentas). Los días de antes, mientras no haya un total anotado de ese día, cuentan lo cerrado en Hyperliquid y en los otros lugares que tienen sus operaciones anotadas.'
     : 'El gráfico «Ganancia por día» cuenta sólo Hyperliquid, en USD y ya sin la comisión' + (primerDiaMem ? `, desde el ${+primerDiaMem.slice(8)}/${+primerDiaMem.slice(5, 7)}` : '') + '. «Hoy» y «En total» cuentan todos los lugares.');
   como.push('Tocando «Hoy» se abre cómo fue el día: la línea de 00:00 a ahora (la misma cuenta de «Hoy»), el mercado que más causó cada subida o bajada grande y cuánto lleva cada mercado. Cada mercado se cuenta por sus operaciones: lo cobrado menos lo pagado, más lo que tiene al precio del momento, menos la comisión.');
-  como.push('En «Últimas operaciones», la que cierra algo dice cuánto ganó o perdió (precio promedio, menos la comisión); la que abre dice «abrió».');
+  como.push('«Lo que está haciendo» muestra las últimas operaciones que cerraron algo, de todos los lugares, y cuánto dejó cada una (precio promedio, menos la comisión). Las que sólo abren no van: todavía no dejaron nada. «Actividades ahora» muestra qué corre en este momento.');
   como.push('La página se actualiza sola una vez por minuto, y si se publica otra versión, se recarga sola.' + (ultimoBien ? ` Actualizado a las ${hora(ultimoBien)}.` : ''));
-  if (CARA.puede !== false) como.push('Tu cara: ' + CARA_HONESTO);
+  if (CARA.puede !== false) como.push('Tu cara: ' + CARA_HONESTO + ' Con la sesión iniciada no la pide: quien tenga tu celu desbloqueado entra.');
   out.push(...pliegue('como', 'Cómo funciona', 'cómo funciona', () => [el('div', { class: 'tarjeta nov' }, ...como.map((t) => el('p', {}, t))),
     ...(partes.length ? [grupo(pliegue('partes', 'El motor, la PC y Claude', 'el motor, la PC y Claude', () => [el('div', { class: 'tarjeta nov partes' }, ...partes.map((x) => el('p', {}, el('b', {}, punto(x.titulo)), ...(x.texto || []).map((t) => ' ' + t))))]))] : [])]));
   const ajustes = [...(ultimoDato ? pliegue('sonido', 'El sonido', 'el sonido', () => [sonido], { resumen: sonidoQuiere && sonidoListo() ? 'prendido' : 'apagado' }) : []),
     ...(caraPie.childElementCount ? pliegue('cara', 'Proteger con tu cara', '«Proteger con tu cara»', () => [caraPie], { resumen: CARA.llave ? '🔒 protegida' : '' }) : [])];
   const dichoAjustes = [ultimoDato ? 'sonido ' + (sonidoQuiere && sonidoListo() ? 'prendido' : 'apagado') : '', caraPie.childElementCount ? (CARA.llave ? '🔒 con tu cara' : 'sin tu cara') : ''].filter(Boolean).join(' · ');
   if (ajustes.length) out.push(...pliegue('ajustes', 'Los ajustes', 'los ajustes', () => [grupo(ajustes)], { resumen: dichoAjustes }));
-  mas.replaceChildren(el('h2', {}, 'Más detalle'), ...(viejo ? [el('p', { class: 'viejo' }, viejo)] : []), el('div', { class: 'pliegues' }, ...out));
+  // 01/12 13:30 (ella: «está muy complicado»): «Más detalle» entero es UN renglón al final, cerrado al abrir; adentro, los
+  // cuatro de antes (nada se borró).
+  mas.replaceChildren(...pliegue('masdet', 'Más detalle', 'más detalle', () => [...(viejo ? [el('p', { class: 'viejo' }, viejo)] : []), el('div', { class: 'pliegues' }, ...out)], { resumen: 'los topes, cada lugar, cómo funciona y los ajustes' }));
+  pintarSesion();
 }
 // «FRENAR TODO» NO SE PIERDE POR LO QUE SE SUMA ARRIBA (lo de siempre no se rompe). Con la letra del teléfono muy grande,
 // o en un teléfono chico, «Te toca» empujaría «Frenar todo» fuera de la primera pantalla: ahí va justo debajo de él. Se mide
@@ -1663,7 +1693,8 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   const dia = dias.get(hoyDia)?.g || 0, nDia = dias.get(hoyDia)?.n || 0;
   // Las últimas operaciones: lo leído ahora y, si hace falta, las que guardó el libro.
   const vistas = new Set(fills.map((f) => f.tid));
-  const ult = fills.concat((base?.ult || []).filter((f) => !vistas.has(f.tid))).sort((a, b) => b.time - a.time).slice(0, 10);
+  // (01/12 13:30) las 60 últimas, para «Lo que está haciendo» (las que cerraron; antes se guardaban 10)
+  const ult = fills.concat((base?.ult || []).filter((f) => !vistas.has(f.tid))).sort((a, b) => b.time - a.time).slice(0, 60);
   const ultFill = ult[0] || null, ultima = ultFill ? ultFill.time : 0;
   guardarLibro(cuenta, dias, ult, hoyDia);
   const deHoy = fills.filter((f) => f.time >= hoy).sort((a, b) => a.time - b.time);
@@ -1720,52 +1751,73 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // día (el histórico; es de Hyperliquid y lo dice su título), qué está haciendo, las últimas operaciones y «Más detalle»
   // (los desplegables: ahí están también el sonido, la cara y la hora de la última lectura, que antes iban sueltos al pie).
   // Si hay que frenar, o con la letra muy grande, «Te toca» baja debajo de los botones de frenar.
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, grafTitulo, grafico(dias, hoyDia, abierta, cuenta), mercadosEl, opsEl, mas);
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, grafTitulo, grafico(dias, hoyDia, abierta, cuenta), opsEl, mercadosEl, sesionEl, mas);   // 01/12 13:30: lo que está haciendo, después las actividades y la sesión
   pintarNovedades();   // «No te toca nada» depende del estado del motor, que se acaba de decidir
   // 01/12 08:30: con «Cómo fue el día» abierto, lo de los otros lugares se le pide a la PC cada 5 minutos (no en cada minuto)
   if (abiertos.has('hoy') && leerCanal() && !DIA.pidiendo && Date.now() - DIA.pedido > DIA_CADA_MS) pedirDia();
 }
-// Las últimas operaciones: 3 a la vista y, con un toque, las 10 (28/11; antes eran siempre 10).
-// 01/12 (ella: «yo veo el último movimiento ayer 22.35»: contaba sólo Hyperliquid, y esa noche operaba PopDEX): las últimas 5
-// de TODOS los lugares, mezcladas por hora, cada una con su lugar; con un toque, las 10. Las de Hyperliquid las lee la página
-// (traen cuánto dio cada una); las de cada otro lugar las manda la PC (sus últimas 5 de hoy: hora, mercado, lado y monto).
-// Si un lugar hizo hoy más de las que llegaron, justo debajo de su más vieja se dice («PopDEX lleva 62 hoy: acá llegan las
-// últimas 5»): así nunca parece que entre una y otra no hubo nada.
+/// ---------- LO QUE ESTÁ HACIENDO (01/12/2026 13:30) ----------
+// Ella, 13:13: «el motor: está muy complicado: está bien: el gráfico, el número de hoy, el número general. Luego: lo que está
+// haciendo, primero las diez operaciones y cuánto dejó cada una, desplegable para más». Antes («Últimas operaciones», 01/12):
+// las últimas 5 de todos los lugares, también las que sólo abren («abrió», sin número), con la hora, el lugar, el lado y el
+// monto en un renglón largo, y avisos de corte («PopDEX lleva 62 hoy: acá llegan las últimas 5»).
+// Ahora: las últimas 10 que CERRARON algo, de todos los lugares mezcladas por hora, cada una en un renglón corto (la hora, el
+// mercado y el lugar) con cuánto dejó a la derecha (lo cerrado menos la comisión); al final, cuánto dejaron las 10 juntas; y
+// «Ver las N anteriores» en un desplegable (hasta 50). Las que sólo abren no van: todavía no dejaron nada (lo que está abierto
+// se ve en «Actividades ahora»).
+// De dónde sale: Hyperliquid, de lo que lee la página (sus últimas 60 llenadas); los otros lugares, de la pregunta «ops» a la
+// PC (motor/celu-novedades.mjs, armarOps: sus últimas 40 cerradas, con su resultado). Mientras «ops» no llega (o con un control
+// que no la entiende), de lo que trae «estado» (las últimas de hoy de cada lugar que cerraron). Lo último que contestó «ops» se
+// guarda en el teléfono («ops1»): al abrir se ve enseguida, diciendo de qué hora es.
 const opsEl = el('div', {});
-let ultMem = [], opsTodas = false, opsToque = 0;
+const OPS_VER = 10, OPS_HASTA = 50, OPS_CADA_MS = 20000;
+let ultMem = [];
+const OPS = { dato: null, recibido: 0, pidiendo: false, pedido: 0 };
+const opsBien = (r) => !!r && typeof r === 'object' && r.v === 1 && Array.isArray(r.l) && Array.isArray(r.o) && r.t > 0;
+function cargarOps() {
+  if (OPS.dato) return;
+  try { const g = JSON.parse(localStorage.getItem('ops1') || 'null'); if (opsBien(g)) { OPS.dato = g; OPS.recibido = 0; } } catch { /* nada guardado */ }
+}
+async function pedirOps() {
+  const canal = leerCanal(); if (!canal || OPS.pidiendo || Date.now() - OPS.pedido < OPS_CADA_MS) return;
+  OPS.pidiendo = true; OPS.pedido = Date.now(); pintarOps();
+  const id = sena(); let r = null;
+  try { await publicar(canal, 'ops ' + id); r = await esperarRespuesta(canal, 'ops', id, 25); } catch { /* sin señal */ }
+  OPS.pidiendo = false;
+  if (r) { const { que, id: sena2, ...d } = r; if (opsBien(d)) { OPS.dato = d; OPS.recibido = Date.now(); try { localStorage.setItem('ops1', JSON.stringify(d)); } catch { /* sin lugar */ } } }
+  pintarOps();
+}
+// La hora si es de hoy; «ayer 15:59»; y de antes, sólo el día («26/11»), para que entre en un renglón.
+function cuandoOp(t) { const d = diaDe(t), hoyD = diaDe(Date.now()), ayerD = diaDe(Date.now() - 86400e3); return d === hoyD ? hora(t) : d === ayerD ? 'ayer ' + hora(t) : +d.slice(8) + '/' + +d.slice(5, 7); }
+// Todas las cerradas que se conocen, la más nueva primero: { time, lugar, m, neto }
+function opsCerradas() {
+  const out = [];
+  for (const f of ultMem) if (cierraHL(f)) out.push({ time: f.time, lugar: 'Hyperliquid', m: String(f.coin).split(':').pop().slice(0, 14), neto: netoDe(f) });
+  const d = OPS.dato, desde = d ? d.t * 1000 : 0;
+  if (d) for (const x of d.o) {
+    if (!Array.isArray(x) || !(x[0] > 0) || typeof x[5] !== 'number' || !Number.isFinite(x[5]) || Math.abs(x[5]) > 1e6) continue;
+    const lugar = typeof d.l[x[1]] === 'string' ? d.l[x[1]].slice(0, 20) : '';
+    if (lugar) out.push({ time: x[0] * 1000, lugar, m: String(x[2] ?? '').slice(0, 14), neto: x[5] });
+  }
+  // lo que trae «estado» de cada lugar: sólo lo más nuevo que lo que ya dijo «ops» (lo de antes ya está ahí)
+  for (const l of lugaresDe(N.dato)) if (l.u) for (const f of l.u.fills) if (typeof f.neto === 'number' && f.time > desde) out.push({ time: f.time, lugar: l.n, m: f.m, neto: f.neto });
+  return out.sort((a, b) => b.time - a.time).slice(0, OPS_HASTA);
+}
 function pintarOps() {
-  if (!ultimoDato) { opsEl.replaceChildren(); return; }   // todavía no se leyó la cuenta
-  const hoyD = diaDe(Date.now()), ayerD = diaDe(Date.now() - 86400e3);
-  // La hora si es de hoy; «ayer 15:59»; y de antes, sólo el día («26/11»), para que entre en un renglón.
-  const cuandoOp = (t) => { const d = diaDe(t); return d === hoyD ? hora(t) : d === ayerD ? 'ayer ' + hora(t) : +d.slice(8) + '/' + +d.slice(5, 7); };
-  // (01/12 02:40, la sesión principal: «0,00 USD en cada compra o venta que abre confunde») el resultado va sólo cuando la
-  // operación CIERRA algo (gana o pierde, con signo y color); la que abre dice «abrió», sin número. En Hyperliquid lo dice «dir»
-  // de la llenada («Open Long», «Close Short», «Long > Short»); si no está (lo guardado antes), «closedPnl» distinto de cero.
-  const todas = ultMem.map((f) => ({ time: f.time, lugar: 'Hyperliquid', que: `${f.side === 'B' ? 'compró' : 'vendió'} ${plano(+f.px * +f.sz)} en ${String(f.coin).split(':').pop()}`, ...(cierraHL(f) ? { neto: netoDe(f) } : { abrio: true }) }));
-  const cortes = [];   // dónde se cortan las de un lugar que hizo más de las que llegaron
-  for (const l of lugaresDe(N.dato)) {
-    if (!l.u) continue;
-    // (01/12 02:00, ella: «donde dice ultimas operaciones sacaste si ganaba o perdía, volvé a ponerlo») cada una con cuánto dio,
-    // como las de Hyperliquid, cuando la PC lo manda (precio promedio, menos la comisión)
-    for (const f of l.u.fills) todas.push({ time: f.time, lugar: l.n, que: (f.s > 0 ? 'compró' : f.s < 0 ? 'vendió' : 'operó') + (f.usd ? ` ${cifra(f.usd)} USD` : '') + (f.m ? ` en ${f.m}` : ''), ...(typeof f.neto === 'number' ? { neto: f.neto } : f.abrio ? { abrio: true } : {}) });
-    if (l.u.n > l.u.fills.length || l.u.mas) cortes.push({ despuesDe: l.u.fills.length ? l.u.fills[l.u.fills.length - 1].time : Infinity, lugar: l.n,
-      texto: `${l.n} lleva ${l.u.mas ? 'más de ' : ''}${l.u.n.toLocaleString('es-AR')} ${l.u.n === 1 ? 'operación' : 'operaciones'} hoy` + (l.u.fills.length ? `: acá ${l.u.fills.length === 1 ? 'llega la última' : 'llegan las últimas ' + l.u.fills.length}.` : '.') });
+  if (!ultimoDato && !OPS.dato) { opsEl.replaceChildren(); return; }   // todavía no se leyó nada
+  const todas = opsCerradas(), ver = todas.slice(0, OPS_VER), resto = todas.slice(OPS_VER);
+  const fila = (x) => el('li', {}, el('span', { class: 'que' }, `${cuandoOp(x.time)} · `, el('b', {}, x.m), ` · ${x.lugar}`),
+    Math.abs(x.neto) < 0.005 ? el('span', { class: 'res abrio' }, 'cerró en 0') : el('span', { class: 'res ' + clase(x.neto) }, usd(x.neto)));
+  const lista = el('ul', { class: 'ops ultimas' }, ...ver.map(fila));
+  if (!ver.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, OPS.pidiendo && !OPS.dato ? 'Preguntándole a la PC por las operaciones…' : 'Todavía no cerró ninguna operación.')));
+  else {
+    const suma = ver.reduce((s, x) => s + x.neto, 0);
+    lista.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, ver.length === 1 ? 'Lo que dejó' : `Las ${ver.length} juntas`), el('span', { class: 'res ' + clase(suma) }, usd(suma))));
   }
-  todas.sort((a, b) => b.time - a.time);
-  const lista = el('ul', { class: 'ops ultimas' }), ver = todas.slice(0, opsTodas ? 10 : 5), corte = (c) => el('li', { class: 'corte' }, c.texto);
-  for (const c of cortes) if (c.despuesDe === Infinity) lista.append(corte(c));
-  if (!ver.length && !cortes.length) lista.append(el('li', {}, el('span', { class: 'que' }, 'Sin operaciones todavía')));
-  for (const [i, x] of ver.entries()) {
-    lista.append(el('li', {}, el('span', { class: 'que' }, `${cuandoOp(x.time)} · ${x.lugar} · ${x.que}`), ...(typeof x.neto === 'number' ? [Math.abs(x.neto) < 0.005 ? el('span', { class: 'res abrio' }, 'cerró en 0') : el('span', { class: 'res ' + clase(x.neto) }, usd(x.neto))] : x.abrio ? [el('span', { class: 'res abrio' }, 'abrió')] : [])));   // 02:50: la que cierra sin ganar ni perder (menos de medio centavo) dice «cerró en 0», no «0,00 USD»
-    const sigueIgual = ver[i + 1] && ver[i + 1].lugar === x.lugar && ver[i + 1].time === x.time;   // varias a la misma hora: el aviso va después de la última
-    for (const c of cortes) if (!sigueIgual && c.lugar === x.lugar && c.despuesDe === x.time) { lista.append(corte(c)); c.despuesDe = -1; }
-  }
-  const partes = [el('h2', {}, 'Últimas operaciones'), lista];
-  if (todas.length > 5) {
-    const b = el('button', { class: 'otro', type: 'button', 'aria-expanded': String(opsTodas) }, opsTodas ? 'Ver sólo las 5 últimas' : `Ver las ${Math.min(10, todas.length)} últimas`);
-    b.addEventListener('click', () => { if (Date.now() - opsToque < 700) return; opsToque = Date.now(); opsTodas = !opsTodas; pintarOps(); });
-    partes.push(b);
-  }
+  const partes = [el('h2', {}, 'Lo que está haciendo'), el('p', { class: 'bajada' }, 'Las últimas que cerraron y cuánto dejó cada una:'), lista];
+  // Si lo de los otros lugares no es de recién (lo guardado en el teléfono, o la PC no contesta), se dice de cuándo es.
+  if (OPS.dato && !(Date.now() - OPS.recibido < 5 * 60000)) partes.push(el('p', { class: 'viejo' }, `Lo de los otros lugares es de ${cuandoEs(OPS.dato.t * 1000)}${OPS.pidiendo ? ': le estoy preguntando a la PC' : ''}.`.replace('de el ', 'del ')));
+  if (resto.length) partes.push(el('div', { class: 'pliegues opsmas' }, ...pliegue('opsmas', 'Las operaciones anteriores', resto.length === 1 ? 'la anterior' : `las ${resto.length} anteriores`, () => [el('ul', { class: 'ops ultimas' }, ...resto.map(fila))])));
   opsEl.replaceChildren(...partes);
 }
 function pintarError(e) {
@@ -1775,7 +1827,7 @@ function pintarError(e) {
   L.motor = pideEsperar
     ? { tipo: 'nada', corto: 'En espera', titulo: 'La bolsa pidió esperar', texto: [`Hay muchas lecturas juntas desde esta conexión. Pruebo de nuevo solo a las ${hora(esperaHasta)}.${viejo} El programa en la PC sigue igual.`], atencion: true }
     : { tipo: 'nada', corto: 'Sin leer', titulo: 'No puedo leer la cuenta', texto: [`El celu no llega a Hyperliquid (${e.message}). Pruebo de nuevo solo.${viejo} El programa en la PC sigue igual.`], atencion: true };
-  if (app.firstChild !== tocaArriba) app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, mercadosEl, mas);   // si ya había números, quedan: sólo cambia el estado
+  if (app.firstChild !== tocaArriba) app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, opsEl, mercadosEl, sesionEl, mas);   // si ya había números, quedan: sólo cambia el estado
   pintarNovedades();
 }
 // ---------- LA CARA: abrir la página con la llave de acceso del teléfono (27/11/2026) ----------
@@ -1798,7 +1850,7 @@ function pintarError(e) {
 // página y este pedido, y que el teléfono diga que verificó a la persona. En el teléfono queda sólo cuál es la llave
 // («cara1»: su número y cuándo se creó). Nada nuevo sale del teléfono.
 const CLAVE_CARA = 'cara1', CARA_FUERA_MS = 5 * 60000;
-const CARA = { puede: null, llave: null, cerrada: false, fallas: 0, paso: '', aviso: '', nueva: null, ocupada: false, toque: 0, oculta: 0 };
+const CARA = { puede: null, llave: null, cerrada: false, fallas: 0, paso: '', aviso: '', nueva: null, ocupada: false, toque: 0, oculta: 0, mantener: true };   // mantener (01/12 13:30): el interruptor de la pantalla de la cara
 const caraPie = el('div', { class: 'carapie' });
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const deB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -1831,13 +1883,48 @@ async function probarLlave(id) {
   if (rp.some((b, i) => b !== ad[i])) return false;
   return (ad[32] & 0x01) === 0x01 && (ad[32] & 0x04) === 0x04;
 }
+// ---------- LA SESIÓN (01/12/2026 13:30) ----------
+// Ella, 13:13: «botón para dejar sesión iniciada aunque el celu se cierre». Protegida con su cara, la página la pedía al abrir
+// (cada vez que el iPhone saca la app de la memoria, se abre de cero) y al volver después de 5 minutos. Con la sesión iniciada,
+// en este teléfono no la pide más, ni al abrir ni al volver, hasta que toque «Cerrar la sesión» (ahí la pide en el acto). Se
+// inicia con el botón «Mantener la sesión iniciada» (abajo, ya adentro) o con el interruptor de la pantalla de la cara, que
+// viene prendido: abre con la cara y queda iniciada. En el teléfono queda «sesion1»: la llave de «cara1» y cuándo se inició.
+// Si se saca la cara o se crea otra llave, esa sesión ya no vale. Sin la cara, la página no pide nada al abrir: lo dice.
+const CLAVE_SESION = 'sesion1';
+function sesionIniciada() {
+  if (!CARA.llave) return false;
+  try { const g = JSON.parse(localStorage.getItem(CLAVE_SESION) || 'null'); return !!g && g.id === CARA.llave.id; } catch { return false; }
+}
+function iniciarSesion() {
+  if (!CARA.llave) return false;
+  try { localStorage.setItem(CLAVE_SESION, JSON.stringify({ id: CARA.llave.id, t: Date.now() })); } catch { /* sin lugar */ }
+  return sesionIniciada();
+}
+function cerrarSesion() { try { localStorage.removeItem(CLAVE_SESION); } catch { /* */ } }
+const sesionEl = el('section', { class: 'sesion', 'aria-label': 'La sesión' });
+let sesionToque = 0, sesionAviso = '';
+function pintarSesion() {
+  if (CARA.cerrada) return;
+  const boton = (t, fn) => { const b = el('button', { class: 'otro', type: 'button' }, t); b.addEventListener('click', () => { if (Date.now() - sesionToque < 700) return; sesionToque = Date.now(); fn(); }); return b; };
+  if (!CARA.llave) { sesionEl.replaceChildren(el('p', { class: 'fuerte' }, '✔ La sesión queda iniciada en este celu: al abrir no pide nada.')); return; }
+  if (sesionIniciada()) {
+    sesionEl.replaceChildren(el('p', { class: 'fuerte', role: 'status' }, sesionAviso || '✔ Sesión iniciada: no te pide la cara aunque se cierre el celu.'),
+      boton('Cerrar la sesión', () => { cerrarSesion(); sesionAviso = ''; cerrarConCara(); }));
+    return;
+  }
+  sesionEl.replaceChildren(boton('Mantener la sesión iniciada', () => { sesionAviso = iniciarSesion() ? '✔ Listo: no te pide la cara aunque se cierre el celu.' : '✖ Este celu no deja guardarlo: sigue pidiendo la cara.'; pintarSesion(); pintarCaraPie(); }),
+    el('p', sesionAviso ? { class: 'fuerte', role: 'status' } : {}, sesionAviso || 'Así no te pide la cara cada vez que abrís.'));
+}
 // La pantalla de la cara: una frase, el botón de 88 y, si falló, qué pasó y qué hacer. Nada más (ni las luces).
+// (01/12 13:30) Debajo del botón, el interruptor «Mantener la sesión iniciada», prendido: con la cara, queda iniciada.
 function pintarCandado(esperando = false) {
   U = medirLetra();
   const caja = el('section', { class: 'cara', 'aria-label': 'Abrir con tu cara' }, el('p', { class: 'tit' }, '🔒 El motor está protegido con tu cara.'));
   const b = el('button', { class: 'frenar', type: 'button' }, 'Abrir con tu cara');
   b.addEventListener('click', abrirConCara);
-  caja.append(b);
+  const sw = el('button', { class: 'interruptor', type: 'button', role: 'switch', 'aria-checked': String(CARA.mantener) }, el('span', { class: 'caja', 'aria-hidden': 'true' }, CARA.mantener ? '✔' : ''), 'Mantener la sesión iniciada');
+  sw.addEventListener('click', () => { if (CARA.ocupada) return; CARA.mantener = !CARA.mantener; pintarCandado(); });
+  caja.append(b, sw);
   if (esperando) caja.append(el('p', { class: 'mal', role: 'status' }, 'Esperando tu cara…'));
   else if (CARA.fallas === 1) caja.append(el('p', { class: 'mal', role: 'status' }, '✖ No te reconoció. Tocá de nuevo «Abrir con tu cara».'));
   else if (CARA.fallas >= 2) caja.append(el('p', { class: 'mal', role: 'status' }, '✖ No te reconoció otra vez. Si no te abre, abrí tu enlace secreto del motor en Safari: ahí no pide la cara.'), el('a', { class: 'bolsa', href: BOLSA, target: '_blank', rel: 'noopener' }, 'Frenar en la bolsa →'));
@@ -1856,7 +1943,7 @@ async function abrirConCara() {
   let bien = false; try { bien = !!CARA.llave && await probarLlave(CARA.llave.id); } catch { bien = false; }
   CARA.ocupada = false;
   if (!CARA.cerrada) return;
-  if (bien) { CARA.cerrada = false; CARA.fallas = 0; arrancar(); return; }
+  if (bien) { CARA.cerrada = false; CARA.fallas = 0; if (CARA.mantener) iniciarSesion(); arrancar(); return; }
   CARA.fallas++; pintarCandado();
 }
 // Abajo de todo: prenderla, probarla (si hizo falta otro toque) o sacarla. Lo que es y lo que no, dicho como es.
@@ -1867,14 +1954,14 @@ function pintarCaraPie() {
   let partes = [];
   if (CARA.ocupada) partes = [linea('Esperando tu cara…', true)];
   // 28/11: un botón y UNA línea. Lo que es y lo que no (CARA_HONESTO) quedó en «Ver más detalle», «Cómo funciona».
-  else if (CARA.llave) partes = [linea(CARA.aviso || '🔒 Protegida con tu cara: la pide al abrir y al volver después de 5 minutos.', true), boton('Dejar de pedir la cara', dejarLaCara)];
+  else if (CARA.llave) partes = [linea(CARA.aviso || (sesionIniciada() ? '🔒 Protegida con tu cara. Con la sesión iniciada no la pide hasta que la cierres.' : '🔒 Protegida con tu cara: la pide al abrir y al volver después de 5 minutos.'), true), boton('Dejar de pedir la cara', dejarLaCara)];
   else if (CARA.paso === 'probar') partes = [linea('La llave está creada. Falta probarla una vez con tu cara.', true), boton('Probar con tu cara', probarNueva)];
   else if (CARA.puede === false) partes = [linea('Este teléfono no deja proteger la página con tu cara: sigue como hoy.')];
   else if (CARA.puede) partes = [...(CARA.aviso ? [linea(CARA.aviso, true)] : []), boton('Proteger con tu cara', protegerConCara), linea('Pide tu cara al abrir y al volver después de 5 minutos.')];
   caraPie.replaceChildren(...partes);
   // 01/12: «Proteger con tu cara» es uno de los desplegables. Lo que pide su atención se abre solo: está esperando la cara,
   // falta probar la llave, o acaba de salir bien o mal.
-  if (CARA.ocupada || CARA.paso === 'probar' || CARA.aviso) { abiertos.add('cara'); abiertos.add('ajustes'); }   // 01/12 02:40: «Proteger con tu cara» vive en «Ver los ajustes»
+  if (CARA.ocupada || CARA.paso === 'probar' || CARA.aviso) { abiertos.add('cara'); abiertos.add('ajustes'); abiertos.add('masdet'); }   // 01/12 13:30: «Más detalle» es un desplegable   // 01/12 02:40: «Proteger con tu cara» vive en «Ver los ajustes»
   pintarMas();   // «Cómo funciona» dice lo de la cara sólo si este teléfono puede usarla
 }
 function quedarProtegida(id) {
@@ -1913,6 +2000,7 @@ async function dejarLaCara() {
   else {
     const id = CARA.llave.id;
     try { localStorage.removeItem(CLAVE_CARA); } catch { /* */ }
+    cerrarSesion();   // 01/12 13:30: sin la cara, la sesión no tiene sentido
     if (leerLlave()) CARA.aviso = '✖ No se pudo sacar: la página sigue pidiendo la cara.';
     else {
       CARA.llave = null; CARA.aviso = '✔ Listo: la página ya no pide la cara.';
@@ -1969,7 +2057,8 @@ function arrancar() {
   if (!cuenta) { pedirCuenta(); return; }
   L.motor = { tipo: 'nada', corto: 'Leyendo', titulo: 'Leyendo la cuenta…', texto: [] };
   cargarNovedades();   // lo último que dijo la PC, guardado en el teléfono: se ve enseguida, con su hora
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, mercadosEl, mas); pintarNovedades();
+  cargarOps();   // 01/12 13:30: lo último que contestó «ops», guardado en el teléfono
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, opsEl, mercadosEl, sesionEl, mas); pintarNovedades();
   fillsMem = null; ultimoDato = null;
   ordenesT = 0; ordenesMem = [];
   clearInterval(timer); actualizar(cuenta); timer = setInterval(() => actualizar(cuenta), CADA_MS);
@@ -1977,20 +2066,21 @@ function arrancar() {
 }
 // Al volver a la página: si está protegida y estuvo 5 minutos o más fuera, pide la cara; si no, lee de nuevo como siempre.
 // Mientras está fuera, protegida, lo de adentro se tapa (por si el teléfono saca una foto para la lista de apps).
+// (01/12 13:30) Con la sesión iniciada, ni se tapa ni pide la cara al volver.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { CARA.oculta = Date.now(); if (CARA.llave && !CARA.cerrada) document.body.classList.add('tapado'); return; }
+  if (document.hidden) { CARA.oculta = Date.now(); if (CARA.llave && !CARA.cerrada && !sesionIniciada()) document.body.classList.add('tapado'); return; }
   document.body.classList.remove('tapado');
   setTimeout(() => revisarVersion('volver'), 0);   // 01/12: si se publicó otra versión, se recarga sola («LA PÁGINA SE ACTUALIZA SOLA»)
   if (CARA.cerrada) return;
-  if (CARA.llave && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) { cerrarConCara(); return; }
+  if (CARA.llave && !sesionIniciada() && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) { cerrarConCara(); return; }
   const c = leerCuenta(); if (c) { actualizar(c); preguntarPC(); if (abiertos.has('hoy') && Date.now() - DIA.pedido > 60000) pedirDia(); }
 });
 window.addEventListener('pagehide', () => { CARA.oculta = Date.now(); });
-window.addEventListener('pageshow', (e) => { if (e.persisted && CARA.llave && !CARA.cerrada && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) cerrarConCara(); if (e.persisted) setTimeout(() => revisarVersion('volver'), 0); });
+window.addEventListener('pageshow', (e) => { if (e.persisted && CARA.llave && !sesionIniciada() && !CARA.cerrada && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) cerrarConCara(); if (e.persisted) setTimeout(() => revisarVersion('volver'), 0); });
 window.addEventListener('hashchange', arrancar);
 // Al abrir: si está protegida, primero la cara (nada se lee ni se dibuja antes). Después se averigua si el teléfono puede.
 CARA.llave = leerLlave();
-if (CARA.llave) cerrarConCara(); else arrancar();
+if (CARA.llave && !sesionIniciada()) cerrarConCara(); else arrancar();   // 01/12 13:30: con la sesión iniciada, no la pide
 puedeCara().then((p) => { CARA.puede = p; pintarCaraPie(); });
 // 01/12: si hay otra versión publicada, se recarga sola. Se mira al abrir (después de las primeras lecturas) y cada 5 minutos.
 setTimeout(() => revisarVersion('abrir'), 4000); setInterval(() => revisarVersion('reloj'), VERSION_CADA_MS);
