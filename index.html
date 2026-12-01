@@ -247,6 +247,32 @@ ul.mirado .ver.p { color: var(--prueba); }   /* «en prueba con plata»: violeta
 .plata p.total { margin: 0; padding: 9px 0 10px; border-top: 1px solid var(--borde); font-size: var(--f17); line-height: 1.35; }
 .plata p.avisa { margin: 0 0 10px; font-size: var(--f17); line-height: 1.35; font-weight: 600; }
 .plata .nota.suelta { margin: 0 0 10px; }
+/* CÓMO FUE EL DÍA (01/12/2026, ella: «Al tocar el número de hoy quiero que se abra un gráfico que muestra movimientos y el nombre
+   del mercado que lo causó»). El renglón «Hoy» entero es el botón (56 o más de alto) y dice con un verbo qué pasa («Ver cómo fue
+   el día»). Abierto, debajo: la línea del día de 00:00 a ahora, con el nombre del mercado en cada subida o bajada grande (con su
+   flecha y su signo: el color nunca va solo), y cada mercado con cuánto lleva hoy. Nada se mueve. */
+.plata button.fila.hoy { width: 100%; min-height: 56px; margin: 0; padding: 10px 0 8px; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 10px; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.plata .fila.hoy .ver { flex: 1 0 100%; font-size: var(--f15); color: var(--suave); line-height: 1.3; margin-top: 2px; }
+.diahoy { margin: 0 0 10px; overflow-wrap: break-word; }
+/* con la letra grande, el número baja debajo del nombre en lugar de partir las palabras («operacione / s») */
+.diahoy ul.ops li { flex-wrap: wrap; gap: 0 10px; }
+.diahoy ul.ops .que { flex: 1 1 9em; min-width: 0; overflow-wrap: break-word; }
+.diahoy ul.ops .res { margin-left: auto; }
+.diahoy p.chica { margin: 6px 0 0; color: var(--suave); line-height: 1.35; }
+.diahoy p.estadodia { color: var(--texto); }
+.diahoy div.rot { font-size: var(--f15); color: var(--suave); margin: 12px 0 0; }
+.diahoy svg { display: block; width: 100%; height: auto; margin: 6px 0 0; overflow: visible; }
+.diahoy text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.diahoy .gh-cero { stroke: var(--eje); stroke-width: 1; }
+.diahoy .gh-guia { stroke: var(--eje); stroke-width: 1; stroke-dasharray: 2 3; }
+.diahoy .gh-linea { stroke: var(--texto); stroke-width: 2.5; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.diahoy .gh-punto.gana { fill: var(--graf-gana); } .diahoy .gh-punto.pierde { fill: var(--graf-pierde); } .diahoy .gh-fin { fill: var(--texto); }
+.diahoy .gh-fondo { fill: var(--tarjeta); }
+.diahoy .gh-eje { fill: var(--suave); }
+.diahoy .gh-et { font-weight: 600; fill: var(--texto); } .diahoy .gh-et.gana { fill: var(--verde); } .diahoy .gh-et.pierde { fill: var(--rojo); }
+.diahoy ul.ops li.suma { font-weight: 700; }
+.diahoy ul.ops li.demas .que { color: var(--texto); }
+.diahoy button.otro { margin-top: 12px; }
 ul.mirado .por { display: block; margin-top: 2px; }
 /* LA CARA (27/11/2026, ella: «Ponele reconocimiento facial a: Claude, el motor y remote desktop»). Con la llave de acceso del
    teléfono (Face ID). Protegida, al abrir y al volver después de 5 minutos fuera se ve UNA sola pantalla: una frase y el
@@ -842,8 +868,16 @@ const monto = (x) => [el('span', { class: 'nw' }, usd(x).replace(' USD', '')), '
 function bloquePlata() {
   if (!plataHL) return null;
   const k = cuentas(), d = plataHL.dolar, nLugares = 1 + k.conX.length + (k.caja && Array.isArray(k.caja.o) ? k.caja.o.length : k.anotada.length);
+  // 01/12 08:30 (ella: «Al tocar el número de hoy quiero que se abra un gráfico…»): el renglón «Hoy» entero es el botón; abierto,
+  // debajo va «Cómo fue el día» (panelDia).
+  const abiertoHoy = abiertos.has('hoy');
+  const filaHoy = el('button', { class: 'fila hoy', type: 'button', 'aria-expanded': String(abiertoHoy), 'data-p': 'hoy' },
+    el('span', { class: 'rot' }, 'Hoy ', el('span', { class: 'chico' }, `· objetivo +${OBJETIVO_DIA}`)), k.hoy == null ? el('span', { class: 'val' }, '—') : el('span', { class: 'val ' + clase(k.hoy) }, ...monto(k.hoy)),
+    el('span', { class: 'ver' }, (abiertoHoy ? 'Cerrar cómo fue el día ' : 'Ver cómo fue el día ') + (abiertoHoy ? '▴' : '▾')));
+  filaHoy.addEventListener('click', tocarHoy);
+  let panel = null; if (abiertoHoy) { try { panel = panelDia(k); } catch { panel = el('div', { class: 'diahoy' }, el('p', { class: 'chica' }, 'No pude armar cómo fue el día.')); } }
   return el('section', { class: 'tarjeta plata', 'aria-label': 'La plata' },
-    el('div', { class: 'fila hoy' }, el('span', { class: 'rot' }, 'Hoy ', el('span', { class: 'chico' }, `· objetivo +${OBJETIVO_DIA}`)), k.hoy == null ? el('span', { class: 'val' }, '—') : el('span', { class: 'val ' + clase(k.hoy) }, ...monto(k.hoy))),
+    filaHoy, ...(panel ? [panel] : []),
     el('p', { class: 'total' }, 'En total: ', el('b', { class: 'nw ' + clase(k.total) }, usd(k.total)), ` · quedan ${dos(k.quedan)} antes del tope de −${TOPE_TOTAL}`),
     ...k.avisos.map((t) => el('p', { class: 'avisa' }, t)),
     ...(d && d.nivel > 0 ? [el('div', { class: 'nota fuerte suelta' }, `🔔 Hyperliquid llegó a +${d.nivel} USD a las ${hora(d.cuando)}`)] : []),   // la campanita, escrita (el sonido nunca es la única señal)
@@ -868,6 +902,192 @@ function listaPlata(k) {
     lista.append(fila('A la vista', plano(plataHL.vale + dicho), 'falta lo que la PC todavía no mandó', '', true));
   }
   return lista;
+}
+// ---------- CÓMO FUE EL DÍA (01/12/2026) ----------
+// Ella, 08:20: «Al tocar el número de hoy quiero que se abra un gráfico que muestra movimientos y el nombre del mercado que lo
+// causó». Al tocar «Hoy» se abre, debajo, en la misma tarjeta:
+//   · LA LÍNEA DEL DÍA, de 00:00 a ahora. Es el mismo número de «Hoy», por caja: los puntos los manda la PC (el total anotado
+//     cada hora en D:/motor/total-de-todo.jsonl, menos la base de las 00:00) y el último es el «Hoy» de ahora.
+//   · EN CADA SUBIDA O BAJADA GRANDE, EL MERCADO QUE MÁS LA CAUSÓ, con su flecha y cuánto puso él («▼ MON −1,44»). Cada mercado
+//     se cuenta por sus operaciones de hoy: lo cobrado menos lo pagado, más lo que tiene al precio del momento, menos la comisión.
+//     Los de los otros lugares los cuenta la PC (motor/celu-novedades.mjs, armarDia: otra pregunta por el canal, «dia», porque
+//     en «estado» no entraban); los de Hyperliquid, la página, con lo que ya lee.
+//   · CADA MERCADO CON CUÁNTO LLEVA HOY, de mayor ganancia a mayor pérdida, y «lo demás»: lo que cambió la plata sin una
+//     operación que se pueda leer (mover la plata entre lugares, cierres al reiniciar, billeteras). No se le atribuye a nadie.
+// Lo que manda la PC se guarda en el teléfono (sólo el de hoy): si la PC no contesta, se muestra diciendo de cuándo es.
+const CLAVE_DIA = 'dia1', DIA_CADA_MS = 5 * 60000;
+const DIA = { dato: null, recibido: 0, fresco: false, pidiendo: false, pedido: 0, sinRespuesta: false };
+const diaBien = (r) => !!r && typeof r === 'object' && r.v === 1 && r.d === diaDe(Date.now()) && Array.isArray(r.m) && Array.isArray(r.l);
+function cargarDia() {
+  if (DIA.dato && diaBien(DIA.dato)) return;
+  DIA.dato = null; DIA.recibido = 0; DIA.fresco = false;
+  try { const g = JSON.parse(localStorage.getItem(CLAVE_DIA) || 'null'); if (g && g.t > 0 && diaBien(g.r)) { DIA.dato = g.r; DIA.recibido = g.t; } } catch { /* nada guardado */ }
+}
+async function pedirDia() {
+  const canal = leerCanal(); if (!canal || DIA.pidiendo || CARA.cerrada) return;
+  DIA.pidiendo = true; DIA.pedido = Date.now(); pintarNovedades();
+  const id = sena(); let r = null;
+  try { await publicar(canal, 'dia ' + id); r = await esperarRespuesta(canal, 'dia', id, 25); } catch { /* sin señal */ }
+  DIA.pidiendo = false;
+  if (diaBien(r)) { DIA.dato = r; DIA.recibido = Date.now(); DIA.fresco = true; DIA.sinRespuesta = false; try { localStorage.setItem(CLAVE_DIA, JSON.stringify({ t: DIA.recibido, r })); } catch { /* sin lugar */ } }
+  else { DIA.fresco = false; DIA.sinRespuesta = true; }
+  pintarNovedades();
+}
+function tocarHoy() {
+  if (Date.now() - (pliegueToque.get('hoy') || 0) < 700) return;   // un segundo toque seguido no lo vuelve a cerrar (regla de diseño 4)
+  pliegueToque.set('hoy', Date.now());
+  if (abiertos.has('hoy')) abiertos.delete('hoy'); else { abiertos.add('hoy'); cargarDia(); if (!DIA.fresco || Date.now() - DIA.recibido > 60000) pedirDia(); }
+  pintarNovedades();
+  const b = document.querySelector('button.fila.hoy'); if (b) { try { b.focus({ preventScroll: true }); } catch { /* */ } }
+}
+// Hyperliquid, mercado por mercado, a cada hora de «tiempos» (la última es ahora): lo cobrado menos lo pagado en sus llenadas de
+// hoy, más lo que tiene al último precio (ahora, el de la bolsa si hay posición), menos la comisión. Lo que ya estaba abierto a
+// las 00:00 se toma al precio de su primera llenada de hoy (lo que se movió antes queda en «lo demás»).
+function hlPorMercado(tiempos) {
+  const dia0 = inicioDelDia(), fills = (fillsMem || []).filter((f) => f.time >= dia0).sort((a, b) => a.time - b.time), out = new Map(), marcaAhora = new Map();
+  for (const a of (ultimoDato && ultimoDato.perp.assetPositions) || []) { const p = a && a.position; if (p && +p.szi) marcaAhora.set(p.coin, Math.abs(+p.positionValue / +p.szi)); }
+  const porCoin = new Map(); for (const f of fills) { if (!porCoin.has(f.coin)) porCoin.set(f.coin, []); porCoin.get(f.coin).push(f); }
+  for (const [coin, xs] of porCoin) {
+    const pos0 = Number.isFinite(+xs[0].startPosition) ? +xs[0].startPosition : 0, v = [];
+    let i = 0, caja = -pos0 * +xs[0].px, pos = pos0, com = 0, ult = +xs[0].px;
+    for (const [j, T] of tiempos.entries()) {
+      for (; i < xs.length && xs[i].time <= T; i++) { const s = xs[i].side === 'B' ? 1 : -1, q = +xs[i].sz, px = +xs[i].px; caja -= s * q * px; pos += s * q; com += +xs[i].fee || 0; ult = px; }
+      const marca = j === tiempos.length - 1 && Math.abs(pos) > 1e-12 && marcaAhora.get(coin) > 0 ? marcaAhora.get(coin) : ult;
+      v.push(i === 0 ? 0 : caja + pos * marca - com);
+    }
+    const m = mercadoDe(coin), y = out.get(m) || { n: 0, v: tiempos.map(() => 0) };
+    y.n += xs.length; y.v = y.v.map((x, j) => x + v[j]); out.set(m, y);
+  }
+  return out;
+}
+const hhmm = (mn) => `${String(Math.floor(mn / 60) % 24).padStart(2, '0')}:${String(Math.floor(mn % 60)).padStart(2, '0')}`;
+const DEMAS = { m: 'lo demás', lugar: '' };
+// Todo lo del día junto: la línea (null si no se puede dibujar), cada mercado y lo demás, y por qué falta algo.
+function datosDelDia(k) {
+  const d = DIA.dato && diaBien(DIA.dato) ? DIA.dato : null, dia0 = inicioDelDia(), ahora = Date.now(), minAhora = (ahora - dia0) / 60000;
+  const P = d && Array.isArray(d.p) ? d.p.filter((x) => Array.isArray(x) && x[0] >= 0 && x[0] <= minAhora && Number.isFinite(x[1])) : [];
+  const tiempos = [...P.map((x) => dia0 + x[0] * 60000), ahora], items = [];
+  if (d) for (const x of d.m) {
+    if (!Array.isArray(x) || typeof x[1] !== 'string' || !Array.isArray(x[3]) || x[3].length !== (Array.isArray(d.p) ? d.p.length : 0) || !Number.isFinite(x[4])) continue;
+    const enP = Array.isArray(d.p) ? x[3].filter((_, j) => P.includes(d.p[j])) : [];
+    items.push({ m: x[1].slice(0, 14), lugar: String(d.l[x[0]] || '').slice(0, 20), n: Math.max(0, Math.floor(+x[2] || 0)), V: [0, ...enP.map((c) => c / 100), x[4] / 100] });
+  }
+  for (const [m, y] of hlPorMercado(tiempos)) items.push({ m, lugar: 'Hyperliquid', n: y.n, V: [0, ...y.v] });
+  const igual = !k.caja || !d || !(k.caja.bt > 0) || !(d.bt > 0) || k.caja.bt === d.bt;   // la línea y el número de arriba miden desde la misma base
+  // (sin puntos todavía —recién pasadas las 00:00, antes del primer renglón anotado—, la línea va derecho de 0 a ahora)
+  const linea = d && Array.isArray(d.p) && k.hoy != null && igual ? [[0, 0], ...P.map((x) => [x[0], x[1] / 100]), [minAhora, k.hoy]] : null;
+  const fin = (it) => it.V[it.V.length - 1], suma = items.reduce((s, it) => s + fin(it), 0);
+  const demas = k.hoy != null && d ? k.hoy - suma : null;
+  return { d, linea, items, demas, igual };
+}
+// Los movimientos grandes de la línea y quién los causó. Entre un punto y el siguiente, cuánto se movió la línea y cuánto puso
+// cada mercado (y «lo demás», lo que no explican las operaciones); la causa es el que más puso en esa dirección. Cuenta como
+// grande lo que mueve 0,30 o más y el 8 % del alto de la línea; dos seguidos con la misma causa y dirección van juntos. Los 5
+// más grandes, en orden de hora.
+function movimientos(linea, items) {
+  const ys = linea.map((p) => p[1]), umbral = Math.max(0.3, 0.08 * (Math.max(0, ...ys) - Math.min(0, ...ys))), movs = [];
+  for (let j = 1; j < linea.length; j++) {
+    const db = ys[j] - ys[j - 1]; if (Math.abs(db) < umbral) continue;
+    const partes = items.map((it) => [it, it.V[j] - it.V[j - 1]]), demas = db - partes.reduce((s, x) => s + x[1], 0);
+    // la causa: el que más puso en la dirección en que se movió la línea
+    let mejor = null; for (const [it, v] of [...partes, [DEMAS, demas]]) if (Math.sign(db) * v > 0 && (!mejor || Math.sign(db) * v > Math.sign(db) * mejor[1])) mejor = [it, v];
+    if (!mejor) continue;
+    const [quien, c] = mejor, ult = movs[movs.length - 1];
+    if (ult && ult.j === j - 1 && Math.sign(ult.d) === Math.sign(db) && ult.quien === quien) { ult.d += db; ult.c += c; ult.j = j; }
+    else movs.push({ desde: j - 1, j, d: db, c, quien });
+  }
+  return movs.sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 5).sort((a, b) => a.j - b.j);
+}
+// El nombre de una causa: el mercado; con su lugar si el mismo nombre está en dos lugares hoy (KR200 en PopDEX y en Hyperliquid).
+function nombreDe(it, items) { if (it === DEMAS) return 'lo demás'; if (it.m === 'otros') return `otros de ${it.lugar}`; return items.some((x) => x !== it && x.m === it.m) ? `${it.m} (${it.lugar})` : it.m; }
+const firmado = (x) => (x <= -0.005 ? '−' : x >= 0.005 ? '+' : '') + dos(Math.abs(x));
+// EL DIBUJO: SVG del ancho de la tarjeta, en puntos de pantalla (la letra, 15 × la del teléfono). Las etiquetas van en carriles
+// arriba (las subidas) y abajo (las bajadas) de la línea, cada una con una rayita hasta su punto; la que no entra se dice debajo,
+// en palabras. El cero, el punto más bajo y el más alto llevan su número; abajo, las horas.
+const SVGNS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}, texto = null) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); if (texto != null) e.textContent = texto; return e; };
+function dibujoDelDia(linea, movs, items) {
+  const W = Math.round(Math.max(200, Math.min(560, (app.clientWidth || 358)) - 30)), fsz = Math.round(15 * U * 10) / 10, lh = Math.ceil(fsz * 1.3);
+  let ctx = null; try { ctx = document.createElement('canvas').getContext('2d'); } catch { /* sin canvas: a ojo */ }
+  const ancho = (t, negrita = false) => { if (ctx) { ctx.font = `${negrita ? 600 : 400} ${fsz}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; return ctx.measureText(t).width; } return t.length * fsz * 0.6; };
+  const ys = linea.map((p) => p[1]); let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
+  if (hi - lo < 0.5) { const c = (hi + lo) / 2; lo = Math.min(lo, c - 0.25); hi = Math.max(hi, c + 0.25); }
+  const marcas = [[0, '0'], ...(lo < -0.005 ? [[lo, firmado(lo)]] : []), ...(hi > 0.005 ? [[hi, firmado(hi)]] : [])];
+  const x0 = Math.ceil(Math.max(...marcas.map(([, t]) => ancho(t))) + 8), x1 = W - 6, tMax = Math.max(1, linea[linea.length - 1][0]);
+  const xDe = (mn) => x0 + (x1 - x0) * Math.min(1, Math.max(0, mn / tMax));
+  // las etiquetas, en carriles (dos arriba y dos abajo, como mucho): cada una centrada sobre su punto, sin pisarse
+  const carriles = { arriba: [[], []], abajo: [[], []] }, sinLugar = [];
+  for (const mv of movs) {
+    const txt = `${mv.d > 0 ? '▲' : '▼'} ${nombreDe(mv.quien, items)} ${firmado(mv.c)}`, w = Math.ceil(ancho(txt, true)) + 10;
+    const cx = Math.min(W - w / 2, Math.max(w / 2, xDe(linea[mv.j][0]))), lado = mv.d > 0 ? 'arriba' : 'abajo';
+    const k = carriles[lado].findIndex((c) => c.every((o) => cx + w / 2 + 6 <= o.cx - o.w / 2 || cx - w / 2 - 6 >= o.cx + o.w / 2));
+    if (k < 0) { sinLugar.push(mv); continue; }
+    carriles[lado][k].push({ mv, txt, w, cx });
+  }
+  const nArr = carriles.arriba.filter((c) => c.length).length, nAb = carriles.abajo.filter((c) => c.length).length;
+  const top = nArr * (lh + 6) + Math.ceil(fsz * 0.7) + 4, alto = Math.round(100 + 25 * U), yDe = (v) => top + alto * (hi - v) / (hi - lo);
+  const yAbajo = top + alto + 10, yHoras = yAbajo + nAb * (lh + 6) + fsz + 4, H = Math.ceil(yHoras + fsz * 0.35);
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img' });
+  svg.append(sv('line', { class: 'gh-cero', x1: x0, x2: x1, y1: yDe(0), y2: yDe(0) }));
+  for (const [v, t] of marcas) svg.append(sv('text', { class: 'gh-eje', x: x0 - 6, y: yDe(v) + fsz * 0.35, 'text-anchor': 'end', 'font-size': fsz }, t));
+  svg.append(sv('path', { class: 'gh-linea', d: linea.map(([mn, v], j) => `${j ? 'L' : 'M'}${xDe(mn).toFixed(1)},${yDe(v).toFixed(1)}`).join(' ') }));
+  // (en orden de hora: así las lee también quien no ve el dibujo)
+  const puestas = [];
+  for (const lado of ['arriba', 'abajo']) carriles[lado].forEach((c, k) => { for (const e of c) puestas.push({ ...e, lado, k }); });
+  for (const { mv, txt, w, cx, lado, k } of puestas.sort((a, b) => a.mv.j - b.mv.j)) {
+    const px = xDe(linea[mv.j][0]), py = yDe(linea[mv.j][1]), yc = lado === 'arriba' ? top - 6 - (nArr - 1 - k) * (lh + 6) - lh / 2 - 2 : yAbajo + k * (lh + 6) + lh / 2;
+    svg.append(sv('line', { class: 'gh-guia', x1: px, x2: px, y1: lado === 'arriba' ? yc + lh / 2 : py + 6, y2: lado === 'arriba' ? py - 6 : yc - lh / 2 }));
+    svg.append(sv('rect', { class: 'gh-fondo', x: cx - w / 2, y: yc - lh / 2, width: w, height: lh, rx: 6 }));
+    svg.append(sv('text', { class: 'gh-et ' + clase(mv.d), x: cx, y: yc + fsz * 0.35, 'text-anchor': 'middle', 'font-size': fsz }, txt));
+    svg.append(sv('circle', { class: 'gh-punto ' + clase(mv.d), cx: px, cy: py, r: 4.5 }));
+  }
+  const [mf, vf] = linea[linea.length - 1];
+  svg.append(sv('circle', { class: 'gh-fin', cx: xDe(mf), cy: yDe(vf), r: 4 }));
+  // las horas: «00:00» al principio, «ahora» al final y, en el medio, las horas redondas que entren sin pisarse (cada 1, 2, 3, 4,
+  // 6 o 12 horas: la primera que entre)
+  const horas = [[0, '00:00', 'start'], [mf, 'ahora', 'end']], w0 = ancho('00:00'), finH = xDe(mf) - ancho('ahora') - 8;
+  for (const paso of [1, 2, 3, 4, 6, 12]) {
+    const xs = []; for (let h = paso; h * 60 < mf && xDe(h * 60) + w0 / 2 <= finH; h += paso) xs.push(h);
+    if (xs.length && xs.every((h, j) => xDe(h * 60) - w0 / 2 >= (j ? xDe(xs[j - 1] * 60) + w0 / 2 : x0 + w0) + 8)) { for (const h of xs) horas.push([h * 60, hhmm(h * 60), 'middle']); break; }
+  }
+  for (const [mn, t, a] of horas) svg.append(sv('text', { class: 'gh-eje', x: a === 'start' ? x0 : a === 'end' ? x1 : xDe(mn), y: yHoras, 'text-anchor': a, 'font-size': fsz }, t));
+  // lo que dice el dibujo, en palabras (para quien no lo ve)
+  svg.setAttribute('aria-label', `Cómo fue el día, de 00:00 a ${hhmm(mf)}: ` + linea.slice(1).map(([mn, v]) => `${hhmm(mn)} ${usd(v)}`).join(', ') + '. ' + (movs.length ? 'Lo que más lo movió: ' + movs.map((mv) => `de ${hhmm(linea[mv.desde][0])} a ${hhmm(linea[mv.j][0])} ${mv.d > 0 ? 'subió' : 'bajó'} ${dos(Math.abs(mv.d))}, sobre todo ${nombreDe(mv.quien, items)} (${firmado(mv.c)})`).join('; ') + '.' : ''));
+  return { svg, sinLugar };
+}
+function panelDia(k) {
+  const x = datosDelDia(k), caja = el('div', { class: 'diahoy' });
+  // de dónde sale y de cuándo es (lo de los otros lugares lo manda la PC)
+  const canal = !!leerCanal();
+  if (!x.d) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, !canal ? 'Lo de los otros lugares lo manda la PC, y esta página no tiene cómo preguntarle: acá va sólo Hyperliquid.' : DIA.pidiendo || !DIA.pedido ? 'Le estoy preguntando a la PC cómo fue el día en los otros lugares…' : 'La PC no contestó: falta cómo fue el día en los otros lugares. Acá va sólo Hyperliquid.'));
+  else if (!DIA.fresco) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, `Lo de los otros lugares es de ${cuandoEs(DIA.recibido)}: ${DIA.pidiendo ? 'le estoy preguntando de nuevo a la PC…' : 'la PC no contesta.'}`));
+  if (x.linea) {
+    const movs = movimientos(x.linea, x.items), { svg, sinLugar } = dibujoDelDia(x.linea, movs, x.items);
+    caja.append(svg);
+    if (sinLugar.length) caja.append(el('p', { class: 'chica' }, 'También: ' + sinLugar.map((mv) => `${hhmm(x.linea[mv.j][0])} ${mv.d > 0 ? '▲' : '▼'} ${nombreDe(mv.quien, x.items)} ${firmado(mv.c)}`).join(' · ') + '.'));
+  } else if (x.d) caja.append(el('p', { class: 'chica estadodia' }, k.hoy == null || !Array.isArray(x.d.p) ? 'Sin el dato de las 00:00 no se puede dibujar el día.' : !x.igual ? 'El número de arriba y lo que mandó la PC miden desde distinto momento: le pregunto de nuevo.' : 'Todavía no hay puntos del día para dibujar.'));
+  // cada mercado, de mayor ganancia a mayor pérdida, y lo demás
+  const fin = (it) => it.V[it.V.length - 1], veces = (n) => (n === 1 ? '1 operación' : `${n.toLocaleString('es-AR')} operaciones`);
+  const fila = (que, gris, cuanto, cls = '', extra = '') => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que, ...(gris ? [el('span', { class: 'gris' }, gris)] : [])), el('span', { class: 'res ' + cls }, cuanto));
+  const lista = el('ul', { class: 'ops' });
+  for (const it of [...x.items].sort((a, b) => fin(b) - fin(a))) lista.append(fila(it.m === 'otros' ? 'Otros mercados' : it.m, `${it.lugar}${it.n ? ' · ' + veces(it.n) : ''}`, usd(fin(it)), clase(fin(it))));
+  if (!x.items.length) lista.append(fila(x.d ? 'Hoy no hubo operaciones' : 'Hoy no hubo operaciones en Hyperliquid', '', ''));
+  if (x.demas != null && Math.abs(x.demas) >= 0.005) lista.append(fila('Lo demás', 'no sale de ninguna operación', usd(x.demas), clase(x.demas), 'demas'));
+  if (x.demas != null) lista.append(fila('Hoy, todo junto', '', usd(k.hoy), clase(k.hoy), 'suma'));
+  caja.append(el('div', { class: 'rot' }, 'Cada mercado, hoy'), lista);
+  // qué es «lo demás», y lo que no se pudo leer
+  if (x.d) {
+    const notas = [];
+    if (x.demas != null && Math.abs(x.demas) >= 0.005) notas.push('«Lo demás» es lo que cambió sin una operación que se pueda leer: mover la plata entre lugares, cierres al reiniciar un programa, las billeteras.');
+    const deLugar = (li) => String(x.d.l[li] || '').slice(0, 20);
+    for (const [li, mn] of Array.isArray(x.d.i) ? x.d.i : []) if (mn >= 15) notas.push(`De ${deLugar(li)} se leen las operaciones desde las ${hhmm(mn)}.`);
+    for (const [li, a, b] of Array.isArray(x.d.h) ? x.d.h : []) notas.push(`De ${deLugar(li)} faltan las operaciones de ${hhmm(a)} a ${hhmm(b)}: lo que pasó ahí está en «lo demás».`);
+    if (notas.length) caja.append(el('p', { class: 'chica' }, notas.join(' ')));
+  }
+  const cerrar = el('button', { class: 'otro', type: 'button' }, 'Cerrar cómo fue el día');
+  cerrar.addEventListener('click', () => { if (abiertos.has('hoy')) tocarHoy(); });
+  caja.append(cerrar);
+  return caja;
 }
 // «Ver los topes y las comisiones»: lo que antes iba en letra chica debajo de cada número, en frases.
 function tarjetaNumeros(k) {
@@ -1017,6 +1237,7 @@ function pintarMas() {
   const como = [`Topes: −${TOPE_DIA} USD por día y −${TOPE_TOTAL} en total. Si los toca, para solo.`, 'El día va de 0 a 24 h de Buenos Aires. La ganancia de cada operación ya tiene la comisión descontada.'];
   como.push(grafMotor ? 'El gráfico «Ganancia por día» es de todo el motor. Hoy es el mismo número de arriba (lo que valen hoy todas las cuentas). Los días de antes, mientras no haya un total anotado de ese día, cuentan lo cerrado en Hyperliquid y en los otros lugares que tienen sus operaciones anotadas.'
     : 'El gráfico «Ganancia por día» cuenta sólo Hyperliquid, en USD y ya sin la comisión' + (primerDiaMem ? `, desde el ${+primerDiaMem.slice(8)}/${+primerDiaMem.slice(5, 7)}` : '') + '. «Hoy» y «En total» cuentan todos los lugares.');
+  como.push('Tocando «Hoy» se abre cómo fue el día: la línea de 00:00 a ahora (la misma cuenta de «Hoy»), el mercado que más causó cada subida o bajada grande y cuánto lleva cada mercado. Cada mercado se cuenta por sus operaciones: lo cobrado menos lo pagado, más lo que tiene al precio del momento, menos la comisión.');
   como.push('En «Últimas operaciones», la que cierra algo dice cuánto ganó o perdió (precio promedio, menos la comisión); la que abre dice «abrió».');
   como.push('La página se actualiza sola una vez por minuto, y si se publica otra versión, se recarga sola.' + (ultimoBien ? ` Actualizado a las ${hora(ultimoBien)}.` : ''));
   if (CARA.puede !== false) como.push('Tu cara: ' + CARA_HONESTO);
@@ -1501,6 +1722,8 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // Si hay que frenar, o con la letra muy grande, «Te toca» baja debajo de los botones de frenar.
   app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, grafTitulo, grafico(dias, hoyDia, abierta, cuenta), mercadosEl, opsEl, mas);
   pintarNovedades();   // «No te toca nada» depende del estado del motor, que se acaba de decidir
+  // 01/12 08:30: con «Cómo fue el día» abierto, lo de los otros lugares se le pide a la PC cada 5 minutos (no en cada minuto)
+  if (abiertos.has('hoy') && leerCanal() && !DIA.pidiendo && Date.now() - DIA.pedido > DIA_CADA_MS) pedirDia();
 }
 // Las últimas operaciones: 3 a la vista y, con un toque, las 10 (28/11; antes eran siempre 10).
 // 01/12 (ella: «yo veo el último movimiento ayer 22.35»: contaba sólo Hyperliquid, y esa noche operaba PopDEX): las últimas 5
@@ -1760,7 +1983,7 @@ document.addEventListener('visibilitychange', () => {
   setTimeout(() => revisarVersion('volver'), 0);   // 01/12: si se publicó otra versión, se recarga sola («LA PÁGINA SE ACTUALIZA SOLA»)
   if (CARA.cerrada) return;
   if (CARA.llave && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) { cerrarConCara(); return; }
-  const c = leerCuenta(); if (c) { actualizar(c); preguntarPC(); }
+  const c = leerCuenta(); if (c) { actualizar(c); preguntarPC(); if (abiertos.has('hoy') && Date.now() - DIA.pedido > 60000) pedirDia(); }
 });
 window.addEventListener('pagehide', () => { CARA.oculta = Date.now(); });
 window.addEventListener('pageshow', (e) => { if (e.persisted && CARA.llave && !CARA.cerrada && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) cerrarConCara(); if (e.persisted) setTimeout(() => revisarVersion('volver'), 0); });
