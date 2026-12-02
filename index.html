@@ -455,7 +455,14 @@ function pintarEstado() {
   }
   pintarMas();
 }
-const C = { pc: 'nada', r: null, cuando: 0, paso: 'listo', res: null, enviado: 0, confirmarDesde: 0 };   // pc: nada | preguntando | contesta | callada · paso: listo | confirmar | esperando | hecho | sin-respuesta | sin-enviar
+const C = { pc: 'nada', r: null, cuando: 0, paso: 'listo', res: null, enviado: 0, confirmarDesde: 0, nube: false };   // pc: nada | preguntando | contesta | callada · paso: listo | confirmar | esperando | hecho | sin-respuesta | sin-enviar
+// 01/12 18:07 · CUANDO LA PC ESTÁ APAGADA, CONTESTA EL SERVIDOR («control-nube»): contesta «estado», «ops» y «dia» sólo si la PC
+// no contestó, con la misma forma y `nube: true` (sin «claude»: no sabe nada de Claude). C.pc queda en 'contesta' (los programas,
+// «Programas ✔», los números y las actividades se ven igual); C.nube dice que lo último vino del servidor, y los textos de
+// dónde sale lo mostrado dicen «el servidor». Si no contesta nadie, «Ni la PC ni el servidor contestan» y «Frenar en la bolsa».
+const quien = (nube) => (nube ? 'el servidor' : 'la PC'), aQuien = (nube) => (nube ? 'al servidor' : 'a la PC');
+const NADIE = 'ni la PC ni el servidor contestan', mayus = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const quienManda = () => (C.pc === 'callada' ? 'la PC o el servidor' : quien(C.nube));   // quién manda lo de los otros lugares (si no contesta nadie, cualquiera de los dos)
 const sena = () => Math.random().toString(36).slice(2, 10);
 async function publicar(canal, texto) {
   const r = await fetch(NTFY + '/' + canal, { method: 'POST', body: texto, cache: 'no-store' });
@@ -478,7 +485,7 @@ async function preguntarPC() {
   preguntando = true; if (C.pc !== 'contesta') C.pc = 'preguntando'; pintarControl();
   const id = sena(); let r = null;
   try { await publicar(canal, 'estado ' + id); r = await esperarRespuesta(canal, 'estado', id, 25); } catch { /* sin señal */ }
-  C.pc = r ? 'contesta' : 'callada'; C.r = r; C.cuando = Date.now(); recibirNovedades(r); preguntando = false; pintarControl();
+  C.pc = r ? 'contesta' : 'callada'; C.nube = !!r && r.nube === true; C.r = r; C.cuando = Date.now(); recibirNovedades(r); preguntando = false; pintarControl();
   if (ultimoDato) pintar(ultimoDato);   // 26/11: lo que dice la PC de cada mercado se ve en el momento, no un minuto después
   if (r) pedirOps();   // 01/12 13:30: después, las últimas operaciones cerradas de los otros lugares («Lo que está haciendo»)
 }
@@ -512,20 +519,26 @@ function pintarControl() {
   // Lo que se sabe de la PC y de Claude (lo de Claude lo dice la PC cuando contesta). Si falla, va arriba, en el estado; si
   // anda, en «Ver más detalle».
   if (C.pc === 'preguntando' || C.pc === 'nada') {
-    L.pc = { tipo: 'nada', corto: 'PC', titulo: 'Preguntándole a la PC…', texto: [] };
+    L.pc = { tipo: 'nada', corto: 'PC', titulo: `Preguntándole ${aQuien(C.nube)}…`, texto: [] };
     L.claude = { tipo: 'nada', corto: 'Claude', titulo: 'Claude: todavía no se sabe', texto: ['Lo dice la PC cuando contesta.'] };
   } else if (C.pc === 'callada') {
-    L.pc = { tipo: 'alto', corto: 'PC', titulo: 'La PC no contesta', texto: ['Puede estar apagada o sin internet. Si hay plata en juego, frená en la bolsa.'], atencion: true };
+    L.pc = { tipo: 'alto', corto: 'PC', titulo: mayus(NADIE), texto: ['Puede ser el celu sin señal, o los dos sin internet. Si hay plata en juego, frená en la bolsa.'], atencion: true };
     L.claude = { tipo: 'nada', corto: 'Claude', titulo: 'Claude: no se sabe', texto: ['Lo dice la PC, y la PC no contesta.'] };
   } else {
     const r = C.r, ps = r.programas || [];
     // 26/11: parte del motor opera desde el servidor de afuera («donde: servidor»): se dice cuál, porque eso sigue aunque la PC se apague.
     const dice = (p) => String(p.m).split(':').pop() + (p.lugar ? ` (en ${nombreLugar(p.lugar)})` : '') + (p.usd ? ' con ' + cifra(p.usd) + ' USD' + (p.filas > 1 ? ' × ' + p.filas + ' filas' : '') + (p.vence ? ' hasta ' + cuandoVence(p.vence) : '') : ' en pausa' + (p.vence ? ' hasta ' + cuandoVence(p.vence) : '')) + (p.parar ? ' — frenado' : '');
     const enSrv = ps.filter((p) => p.donde === 'servidor'), enPC = ps.filter((p) => p.donde !== 'servidor');
+    // 01/12 18:07: contestó el servidor (la PC no): no es una alarma, el motor ya no depende de la PC. De Claude no se sabe.
+    if (C.nube) {
+      L.pc = { tipo: 'ok', corto: 'PC', titulo: 'Contesta el servidor (' + hora(C.cuando) + ')', texto: ['La PC no contesta (puede estar apagada). Lo que opera en los servidores sigue igual y se ve acá; «Frenar todo» lo atienden los servidores.', !ps.length ? 'Ningún programa del motor está operando.' : 'Operan: ' + ps.map(dice).join('; ') + '.'] };
+      L.claude = { tipo: 'nada', corto: 'Claude', titulo: 'Claude: no se sabe', texto: ['Lo dice la PC, y la PC no contesta. El motor no lo necesita para operar.'] };
+    } else {
     L.pc = { tipo: 'ok', corto: 'PC', titulo: 'La PC contesta (' + hora(C.cuando) + ')', texto: !ps.length ? ['Ningún programa del motor está operando.'] : enSrv.length ? ['Desde el servidor (siguen aunque la PC se apague): ' + enSrv.map(dice).join('; ') + '.', ...(enPC.length ? ['Desde la PC: ' + enPC.map(dice).join('; ') + '.'] : [])] : ['Operan: ' + ps.map(dice).join('; ') + '.'] };
     L.claude = r.claude && r.claude.ok === false
       ? { tipo: 'alto', corto: 'Claude', titulo: 'Claude sin sesión desde las ' + r.claude.desde, texto: ['No recibe pedidos hasta que alguien escriba /login en la PC. «Frenar todo» anda igual.'], atencion: true }
       : { tipo: 'ok', corto: 'Claude', titulo: 'Claude: con sesión', texto: [] };
+    }
   }
   pintarNovedades();   // «Te toca», los números y el estado (dónde van «Te toca» y los números depende de si hay que frenar)
   if (C.pc === 'callada' && decide) control.append(enLaBolsa());
@@ -562,17 +575,18 @@ function pintarControl() {
 // Si no le toca nada, lo dice la línea del estado («✔ Los programas andan. No te toca nada.»), y sólo cuando la PC lo acaba de decir
 // y nada está en rojo (más abajo, nadaQueHacer). 28/11: lo demás (el camino, el papel, lo mirado) está en «Ver más detalle».
 const CLAVE_NOV = 'novedades1';
-const N = { dato: null, recibido: 0, fresco: false };   // dato: el bloque · recibido: cuándo llegó · fresco: lo dijo la PC en la última pregunta
+const N = { dato: null, recibido: 0, fresco: false, nube: false };   // dato: el bloque · recibido: cuándo llegó · fresco: lo dijo la PC en la última pregunta · nube: lo dijo el servidor
 const novBien = (n) => !!n && typeof n === 'object' && n.v === 2;   // v: 2 desde el 27/11 21:30 (la mesa crítica); un bloque v: 1 guardado en el teléfono no se usa
 function cargarNovedades() {
-  N.dato = null; N.recibido = 0; N.fresco = false;
+  N.dato = null; N.recibido = 0; N.fresco = false; N.nube = false;
   if (!leerCanal()) return;
-  try { const g = JSON.parse(localStorage.getItem(CLAVE_NOV) || 'null'); if (g && g.t > 0 && novBien(g.n)) { N.dato = g.n; N.recibido = g.t; } } catch { /* nada guardado */ }
+  // (01/12 18:07) lo guardado dice también si lo dijo el servidor: al abrir, «Lo último que dijo el servidor…» y se le pregunta a él
+  try { const g = JSON.parse(localStorage.getItem(CLAVE_NOV) || 'null'); if (g && g.t > 0 && novBien(g.n)) { N.dato = g.n; N.recibido = g.t; N.nube = g.nube === true; if (C.pc === 'nada') C.nube = N.nube; } } catch { /* nada guardado */ }
 }
 function recibirNovedades(r) {
   if (!r) { N.fresco = false; return; }   // la PC no contestó: queda lo último, y se dice de cuándo es
-  if (novBien(r.novedades)) { N.dato = r.novedades; N.recibido = Date.now(); N.fresco = true; try { localStorage.setItem(CLAVE_NOV, JSON.stringify({ t: N.recibido, n: N.dato })); } catch { /* sin lugar: queda en esta apertura */ } }
-  else { N.dato = null; N.recibido = 0; N.fresco = false; try { localStorage.removeItem(CLAVE_NOV); } catch { /* */ } }
+  if (novBien(r.novedades)) { N.dato = r.novedades; N.recibido = Date.now(); N.fresco = true; N.nube = r.nube === true; try { localStorage.setItem(CLAVE_NOV, JSON.stringify({ t: N.recibido, n: N.dato, ...(N.nube ? { nube: true } : {}) })); } catch { /* sin lugar: queda en esta apertura */ } }
+  else { N.dato = null; N.recibido = 0; N.fresco = false; N.nube = false; try { localStorage.removeItem(CLAVE_NOV); } catch { /* */ } }
 }
 // «hoy a las 17:40», «ayer a las…», «mañana a las…», «el 25/11 a las…»
 function cuandoEs(t) {
@@ -582,7 +596,7 @@ function cuandoEs(t) {
 // Si lo que se muestra no lo dijo la PC recién, se dice de cuándo es.
 function deCuando() {
   if (N.fresco || !N.dato) return null;
-  return C.pc === 'callada' ? `La PC no contesta. Esto es lo último que dijo, ${cuandoEs(N.recibido)}: puede haber cambiado.` : `Lo último que dijo la PC, ${cuandoEs(N.recibido)}. Le estoy preguntando de nuevo…`;
+  return C.pc === 'callada' ? `${mayus(NADIE)}. Esto es lo último que dijo ${quien(N.nube)}, ${cuandoEs(N.recibido)}: puede haber cambiado.` : `Lo último que dijo ${quien(N.nube)}, ${cuandoEs(N.recibido)}. Le estoy preguntando de nuevo…`;
 }
 const textos = (xs) => (Array.isArray(xs) ? xs.filter((x) => typeof x === 'string' && x) : []);
 function tarjetaToca(n) {
@@ -874,11 +888,11 @@ function cuentas() {
     const bt = caja.bt > 0 ? caja.bt * 1000 : 0;
     if (typeof caja.base === 'number' && bt > 0 && bt < dia0 && bt >= dia0 - 86400e3) { hoy = total - caja.base; baseT = bt; if (dia0 - bt > 90 * 60000) avisos.push(`«Hoy» se mide desde ${cuandoEs(bt)}: falta el dato de las 00:00.`); }
     else avisos.push('Sin el dato de las 00:00: no se puede decir cuánto va hoy.');
-    if (!N.fresco && N.recibido) avisos.push(`Lo de los otros lugares es de ${cuandoEs(N.recibido)}: ${C.pc === 'callada' ? 'la PC no contesta' : 'le estoy preguntando a la PC'}.`.replace('de el ', 'del '));
+    if (!N.fresco && N.recibido) avisos.push(`Lo de los otros lugares es de ${cuandoEs(N.recibido)}: ${C.pc === 'callada' ? NADIE : 'le estoy preguntando ' + aQuien(C.nube)}.`.replace('de el ', 'del '));
     const sin = textos(caja.sin); if (sin.length) avisos.push(`Sin dato de ${conY(sin)}: no ${sin.length === 1 ? 'está sumado' : 'están sumados'}.`);
   } else {
     hoy = hoyViejo; total = totalViejo;
-    avisos.push(n ? 'La PC no mandó el total de todo el motor: esto cuenta Hyperliquid y lo que lleva cada lugar desde su base.' : 'Por ahora cuenta sólo Hyperliquid: lo de los otros lugares lo manda la PC.');
+    avisos.push(n ? `${mayus(quien(N.nube))} no mandó el total de todo el motor: esto cuenta Hyperliquid y lo que lleva cada lugar desde su base.` : `Por ahora cuenta sólo Hyperliquid: lo de los otros lugares lo manda ${quienManda()}.`);
     if (!plataHL.completo) avisos.push('Faltan operaciones viejas: la bolsa no las dio todas.');
   }
   if (plataHL.sinPrecio.length) avisos.push(`Sin el precio de ${conY(plataHL.sinPrecio)}: no ${plataHL.sinPrecio.length === 1 ? 'está sumado' : 'están sumados'}.`);
@@ -923,7 +937,7 @@ function listaPlata(k) {
     lista.append(fila('Hay en total', plano(k.hay), '', '', true), fila('Entró de afuera', plano(k.caja.entro)), fila('Ganancia total', usd(k.total), 'lo que hay menos lo que entró', clase(k.total), true));
   } else {
     for (const p of k.anotada) { lista.append(fila(p[0], plano(p[1]), typeof p[2] === 'string' ? p[2] : '')); dicho += p[1]; }
-    lista.append(fila('A la vista', plano(plataHL.vale + dicho), 'falta lo que la PC todavía no mandó', '', true));
+    lista.append(fila('A la vista', plano(plataHL.vale + dicho), `falta lo que ${N.dato ? quien(N.nube) : quienManda()} todavía no mandó`, '', true));
   }
   return lista;
 }
@@ -1083,13 +1097,13 @@ function panelDia(k) {
   const x = datosDelDia(k), caja = el('div', { class: 'diahoy' });
   // de dónde sale y de cuándo es (lo de los otros lugares lo manda la PC)
   const canal = !!leerCanal();
-  if (!x.d) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, !canal ? 'Lo de los otros lugares lo manda la PC, y esta página no tiene cómo preguntarle: acá va sólo Hyperliquid.' : DIA.pidiendo || !DIA.pedido ? 'Le estoy preguntando a la PC cómo fue el día en los otros lugares…' : 'La PC no contestó: falta cómo fue el día en los otros lugares. Acá va sólo Hyperliquid.'));
-  else if (!DIA.fresco) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, `Lo de los otros lugares es de ${cuandoEs(DIA.recibido)}: ${DIA.pidiendo ? 'le estoy preguntando de nuevo a la PC…' : 'la PC no contesta.'}`));
+  if (!x.d) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, !canal ? 'Lo de los otros lugares lo manda la PC, y esta página no tiene cómo preguntarle: acá va sólo Hyperliquid.' : DIA.pidiendo || !DIA.pedido ? `Le estoy preguntando ${aQuien(C.nube)} cómo fue el día en los otros lugares…` : `${C.pc === 'callada' ? 'Ni la PC ni el servidor contestaron' : mayus(quien(C.nube)) + ' no contestó'}: falta cómo fue el día en los otros lugares. Acá va sólo Hyperliquid.`));
+  else if (!DIA.fresco) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, `Lo de los otros lugares es de ${cuandoEs(DIA.recibido)}: ${DIA.pidiendo ? `le estoy preguntando de nuevo ${aQuien(C.nube)}…` : C.pc === 'callada' ? NADIE + '.' : quien(C.nube) + ' no contesta.'}`));
   if (x.linea) {
     const movs = movimientos(x.linea, x.items), { svg, sinLugar } = dibujoDelDia(x.linea, movs, x.items);
     caja.append(svg);
     if (sinLugar.length) caja.append(el('p', { class: 'chica' }, 'También: ' + sinLugar.map((mv) => `${hhmm(x.linea[mv.j][0])} ${mv.d > 0 ? '▲' : '▼'} ${nombreDe(mv.quien, x.items)} ${firmado(mv.c)}`).join(' · ') + '.'));
-  } else if (x.d) caja.append(el('p', { class: 'chica estadodia' }, k.hoy == null || !Array.isArray(x.d.p) ? 'Sin el dato de las 00:00 no se puede dibujar el día.' : !x.igual ? 'El número de arriba y lo que mandó la PC miden desde distinto momento: le pregunto de nuevo.' : 'Todavía no hay puntos del día para dibujar.'));
+  } else if (x.d) caja.append(el('p', { class: 'chica estadodia' }, k.hoy == null || !Array.isArray(x.d.p) ? 'Sin el dato de las 00:00 no se puede dibujar el día.' : !x.igual ? `El número de arriba y lo que mandó ${quien(x.d.nube === true)} miden desde distinto momento: le pregunto de nuevo.` : 'Todavía no hay puntos del día para dibujar.'));
   // cada mercado, de mayor ganancia a mayor pérdida, y lo demás
   const fin = (it) => it.V[it.V.length - 1], veces = (n) => (n === 1 ? '1 operación' : `${n.toLocaleString('es-AR')} operaciones`);
   const fila = (que, gris, cuanto, cls = '', extra = '') => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que, ...(gris ? [el('span', { class: 'gris' }, gris)] : [])), el('span', { class: 'res ' + cls }, cuanto));
@@ -1630,7 +1644,7 @@ function notaDelGrafico(ver, hoy, cajaPC, delPC) {
   else if (deHoy) partes.push('Hoy es todo el motor.');
   if (antes.some((x) => x.tipo === 'cerrado')) {
     const otros = textos(cajaPC.dl);
-    partes.push(!delPC ? 'Los días de antes, sólo Hyperliquid: la PC no mandó los otros lugares.'
+    partes.push(!delPC ? `Los días de antes, sólo Hyperliquid: ${quien(N.nube)} no mandó los otros lugares.`
       : `Los días de antes, sólo lo cerrado en ${otros.length ? conY(['Hyperliquid', ...otros]) : 'Hyperliquid y en los otros lugares'}.`);
     if (antes.some((x) => x.faltan)) partes.push('De algunas operaciones no se sabe el resultado.');
   }
@@ -1810,14 +1824,14 @@ function pintarOps() {
   const fila = (x) => el('li', {}, el('span', { class: 'que' }, `${cuandoOp(x.time)} · `, el('b', {}, x.m), ` · ${x.lugar}`),
     Math.abs(x.neto) < 0.005 ? el('span', { class: 'res abrio' }, 'cerró en 0') : el('span', { class: 'res ' + clase(x.neto) }, usd(x.neto)));
   const lista = el('ul', { class: 'ops ultimas' }, ...ver.map(fila));
-  if (!ver.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, OPS.pidiendo && !OPS.dato ? 'Preguntándole a la PC por las operaciones…' : 'Todavía no cerró ninguna operación.')));
+  if (!ver.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, OPS.pidiendo && !OPS.dato ? `Preguntándole ${aQuien(C.nube)} por las operaciones…` : 'Todavía no cerró ninguna operación.')));
   else {
     const suma = ver.reduce((s, x) => s + x.neto, 0);
     lista.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, ver.length === 1 ? 'Lo que dejó' : `Las ${ver.length} juntas`), el('span', { class: 'res ' + clase(suma) }, usd(suma))));
   }
   const partes = [el('h2', {}, 'Lo que está haciendo'), el('p', { class: 'bajada' }, 'Las últimas que cerraron y cuánto dejó cada una:'), lista];
   // Si lo de los otros lugares no es de recién (lo guardado en el teléfono, o la PC no contesta), se dice de cuándo es.
-  if (OPS.dato && !(Date.now() - OPS.recibido < 5 * 60000)) partes.push(el('p', { class: 'viejo' }, `Lo de los otros lugares es de ${cuandoEs(OPS.dato.t * 1000)}${OPS.pidiendo ? ': le estoy preguntando a la PC' : ''}.`.replace('de el ', 'del ')));
+  if (OPS.dato && !(Date.now() - OPS.recibido < 5 * 60000)) partes.push(el('p', { class: 'viejo' }, `Lo de los otros lugares es de ${cuandoEs(OPS.dato.t * 1000)}${OPS.pidiendo ? ': le estoy preguntando ' + aQuien(C.nube) : ''}.`.replace('de el ', 'del ')));
   if (resto.length) partes.push(el('div', { class: 'pliegues opsmas' }, ...pliegue('opsmas', 'Las operaciones anteriores', resto.length === 1 ? 'la anterior' : `las ${resto.length} anteriores`, () => [el('ul', { class: 'ops ultimas' }, ...resto.map(fila))])));
   opsEl.replaceChildren(...partes);
 }
