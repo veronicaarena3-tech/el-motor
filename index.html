@@ -263,6 +263,9 @@ ul.mirado .ver.p { color: var(--prueba); }   /* «en prueba con plata»: violeta
 .plata .rot .chico { font-size: var(--f15); color: var(--suave); }
 .plata p.total { margin: 0; padding: 9px 0 10px; border-top: 1px solid var(--borde); font-size: var(--f17); line-height: 1.35; }
 .plata p.avisa { margin: 0 0 10px; font-size: var(--f17); line-height: 1.35; font-weight: 600; }
+/* 02/12 (AL DÍA): «Actualizado hace …», un renglón chico justo arriba de los números (un rótulo: 15, en el gris de siempre) */
+p.fresco { margin: -2px 2px 6px; font-size: var(--f15); line-height: 1.3; color: var(--suave); overflow-wrap: anywhere; }
+p.fresco:empty { display: none; }
 .plata .nota.suelta { margin: 0 0 10px; }
 /* CÓMO FUE EL DÍA (01/12/2026, ella: «Al tocar el número de hoy quiero que se abra un gráfico que muestra movimientos y el nombre
    del mercado que lo causó»). El renglón «Hoy» entero es el botón (56 o más de alto) y dice con un verbo qué pasa («Ver cómo fue
@@ -348,6 +351,14 @@ body.tapado main { visibility: hidden; }
 // celu se cierre»). En este orden: «Te toca» (si hay), el estado con «Frenar todo» chico, «Hoy» y «En total», el gráfico, «Lo
 // que está haciendo» (las 10 últimas que cerraron, con cuánto dejó cada una; la PC manda las de los otros lugares cuando se le
 // pregunta «ops»), «Actividades ahora» (las 5 que corren), la sesión, y «Ver más detalle» en un solo renglón.
+// 02/12/2026: LA CAMPANITA Y EL SEMÁFORO, DE TODOS LUGARES (ella: «el sonido de ganar un dólar debe estar por ganancia por
+// cualquier concepto, no solo hyperliquid»). Los dos salen del freno de los topes («fr», que manda la PC o el servidor: lo
+// ganado hoy operando en todos los lugares, sin plata que entra ni plata en viaje; y el «hoy» y el total con que frena). Más
+// abajo, «LA CAMPANITA». También «Hoy» y «En total», arriba (14:02: un depósito de 33,27 en PopDEX los hizo saltar a +74,38 y
+// +52,99): con el dato del freno son los suyos, y lo que la caja tenga de más o de menos se dice aparte (cuentas()). Y LA PÁGINA AL DÍA (ella: «El motor tarda en actualizar y lo tengo que cerrar y volver a abrir»): lo de
+// los otros lugares se pregunta solo cada 3 minutos mientras está a la vista (antes, sólo al abrir y al volver), al volver se
+// pide todo en el momento aunque lo anterior haya quedado colgado, ningún pedido espera más de unos segundos, si falla se
+// reintenta solo, y arriba dice «Actualizado hace …». Más abajo, «AL DÍA».
 const API ='https://api.hyperliquid.xyz/info', NTFY = 'https://ntfy.sh', BOLSA = 'https://app.hyperliquid.xyz/trade';
 const DEXES = ['io', 'xyz'];
 // 01/12: las posiciones se leen también en la bolsa principal (''), como hace total-de-todo.mjs: lo abierto ahí también es
@@ -389,8 +400,13 @@ function leerCuenta() {
   try { const g = localStorage.getItem('cuenta'); if (g && /^0x[0-9a-f]{40}$/.test(g)) return g; } catch {}
   return null;
 }
+// 02/12 (AL DÍA): ningún pedido espera para siempre. En el iPhone, un pedido que quedó a medias cuando la página se fue al fondo
+// podía no terminar nunca, y mientras tanto la página no pedía nada más (había que cerrarla y abrirla). Cada pedido se corta solo.
+function conTope(ms) {
+  try { const c = new AbortController(); setTimeout(() => { try { c.abort(); } catch { /* */ } }, ms); return { signal: c.signal }; } catch { return {}; }
+}
 async function pedir(body) {
-  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store', ...conTope(15000) });
   if (!r.ok) throw new Error('la bolsa contestó ' + r.status);
   return r.json();
 }
@@ -465,7 +481,8 @@ const NADIE = 'ni la PC ni el servidor contestan', mayus = (s) => s.charAt(0).to
 const quienManda = () => (C.pc === 'callada' ? 'la PC o el servidor' : quien(C.nube));   // quién manda lo de los otros lugares (si no contesta nadie, cualquiera de los dos)
 const sena = () => Math.random().toString(36).slice(2, 10);
 async function publicar(canal, texto) {
-  const r = await fetch(NTFY + '/' + canal, { method: 'POST', body: texto, cache: 'no-store' });
+  const r = await fetch(NTFY + '/' + canal, { method: 'POST', body: texto, cache: 'no-store', ...conTope(12000) });
+  if (r.status === 429) canalLleno = Date.now();   // 02/12: el canal llegó a su límite del día: no se pregunta solo por una hora
   if (!r.ok) throw new Error('el canal contestó ' + r.status);
 }
 async function esperarRespuesta(canal, que, id, segundos) {
@@ -473,21 +490,35 @@ async function esperarRespuesta(canal, que, id, segundos) {
   while (Date.now() < fin) {
     await esperar(2500);
     try {
-      const r = await fetch(NTFY + '/' + canal + '/json?poll=1&since=3m', { cache: 'no-store' });
+      const r = await fetch(NTFY + '/' + canal + '/json?poll=1&since=3m', { cache: 'no-store', ...conTope(10000) });
       for (const l of (await r.text()).split('\n')) { if (!l.trim()) continue; let e; try { e = JSON.parse(l); } catch { continue; } const m = String(e.message || ''); if (e.event !== 'message' || !m.startsWith('r:')) continue; let o; try { o = JSON.parse(m.slice(2)); } catch { continue; } if (o.que === que && o.id === id) return o; }
     } catch { /* sin señal: sigue probando */ }
   }
   return null;
 }
-let preguntando = false;
-async function preguntarPC() {
-  const canal = leerCanal(); if (!canal || preguntando) { pintarControl(); return; }
-  preguntando = true; if (C.pc !== 'contesta') C.pc = 'preguntando'; pintarControl();
+// 02/12 (AL DÍA, más abajo): «motivo» dice quién pregunta: 'abrir' y 'volver' (ella), 'reloj' (cada 3 minutos, a la vista) o
+// 'reintento' (la PC no contestó: de nuevo a los 8 s, dos veces). Una pregunta en curso se respeta, salvo que sea de antes de
+// irse de la página (el iPhone congela sus relojes: al volver ya no sirve) o tenga más de 40 s; la que queda reemplazada no
+// cambia nada al terminar. Si se fue de la página mientras esperaba, lo que no llegó no quiere decir «no contestan».
+// Las preguntas solas ('reloj' y 'reintento') no pasan a «Preguntándole…» lo que ya decía «no contestan»: no titila.
+let preguntando = false, preguntaDesde = 0, preguntaGen = 0, reintentos = 0;
+async function preguntarPC(motivo = 'abrir') {
+  const canal = leerCanal(); if (!canal) { pintarControl(); return; }
+  if (preguntando && Date.now() - preguntaDesde < 40000 && !(preguntaDesde < ultimaOculta)) { pintarControl(); return; }
+  const gen = ++preguntaGen, desde = Date.now(), sola = motivo === 'reloj' || motivo === 'reintento';
+  preguntando = true; preguntaDesde = desde;
+  if (C.pc === 'nada' || (!sola && C.pc !== 'contesta')) C.pc = 'preguntando';
+  pintarControl(); pintarFresco();
   const id = sena(); let r = null;
   try { await publicar(canal, 'estado ' + id); r = await esperarRespuesta(canal, 'estado', id, 25); } catch { /* sin señal */ }
-  C.pc = r ? 'contesta' : 'callada'; C.nube = !!r && r.nube === true; C.r = r; C.cuando = Date.now(); recibirNovedades(r); preguntando = false; pintarControl();
+  if (gen !== preguntaGen) return;   // otra pregunta la reemplazó: ésta ya no cuenta
+  preguntando = false;
+  if (!r && ultimaOculta > desde) { if (C.pc === 'preguntando' && C.r) C.pc = 'contesta'; pintarControl(); pintarFresco(); return; }   // se fue mientras esperaba: al volver se pregunta de nuevo
+  C.pc = r ? 'contesta' : 'callada'; C.nube = !!r && r.nube === true; C.r = r; C.cuando = Date.now(); recibirNovedades(r); pintarControl();
   if (ultimoDato) pintar(ultimoDato);   // 26/11: lo que dice la PC de cada mercado se ve en el momento, no un minuto después
-  if (r) pedirOps();   // 01/12 13:30: después, las últimas operaciones cerradas de los otros lugares («Lo que está haciendo»)
+  pintarFresco();
+  if (r) { reintentos = 0; pedirOps(motivo === 'reloj' ? OPS_AUTO_MS : OPS_CADA_MS); }   // 01/12 13:30: después, las últimas operaciones cerradas de los otros lugares («Lo que está haciendo»)
+  else if (reintentos < 2 && autoQueda()) { reintentos++; setTimeout(() => { if (!document.hidden && !CARA.cerrada && !preguntando && autoQueda()) { contarAuto(); preguntarPC('reintento'); } }, PC_REINTENTO_MS); }
 }
 async function frenarTodo() {
   const canal = leerCanal(); if (!canal) return;
@@ -575,18 +606,20 @@ function pintarControl() {
 // Si no le toca nada, lo dice la línea del estado («✔ Los programas andan. No te toca nada.»), y sólo cuando la PC lo acaba de decir
 // y nada está en rojo (más abajo, nadaQueHacer). 28/11: lo demás (el camino, el papel, lo mirado) está en «Ver más detalle».
 const CLAVE_NOV = 'novedades1';
-const N = { dato: null, recibido: 0, fresco: false, nube: false };   // dato: el bloque · recibido: cuándo llegó · fresco: lo dijo la PC en la última pregunta · nube: lo dijo el servidor
+const N = { dato: null, recibido: 0, t: 0, fresco: false, nube: false };   // dato: el bloque · recibido: cuándo llegó · t: la hora de los datos (02/12) · fresco: lo dijo la PC en la última pregunta · nube: lo dijo el servidor
 const novBien = (n) => !!n && typeof n === 'object' && n.v === 2;   // v: 2 desde el 27/11 21:30 (la mesa crítica); un bloque v: 1 guardado en el teléfono no se usa
 function cargarNovedades() {
-  N.dato = null; N.recibido = 0; N.fresco = false; N.nube = false;
+  N.dato = null; N.recibido = 0; N.t = 0; N.fresco = false; N.nube = false;
   if (!leerCanal()) return;
   // (01/12 18:07) lo guardado dice también si lo dijo el servidor: al abrir, «Lo último que dijo el servidor…» y se le pregunta a él
-  try { const g = JSON.parse(localStorage.getItem(CLAVE_NOV) || 'null'); if (g && g.t > 0 && novBien(g.n)) { N.dato = g.n; N.recibido = g.t; N.nube = g.nube === true; if (C.pc === 'nada') C.nube = N.nube; } } catch { /* nada guardado */ }
+  try { const g = JSON.parse(localStorage.getItem(CLAVE_NOV) || 'null'); if (g && g.t > 0 && novBien(g.n)) { N.dato = g.n; N.recibido = g.t; N.t = g.d > 0 && g.d <= g.t ? g.d : g.t; N.nube = g.nube === true; if (C.pc === 'nada') C.nube = N.nube; } } catch { /* nada guardado */ }
 }
+// 02/12 (AL DÍA): N.t es la hora de los datos: la que trae la respuesta (cuándo la armó la PC o el servidor), si es creíble; si
+// no, cuándo llegó. Es la de «Actualizado hace …».
 function recibirNovedades(r) {
   if (!r) { N.fresco = false; return; }   // la PC no contestó: queda lo último, y se dice de cuándo es
-  if (novBien(r.novedades)) { N.dato = r.novedades; N.recibido = Date.now(); N.fresco = true; N.nube = r.nube === true; try { localStorage.setItem(CLAVE_NOV, JSON.stringify({ t: N.recibido, n: N.dato, ...(N.nube ? { nube: true } : {}) })); } catch { /* sin lugar: queda en esta apertura */ } }
-  else { N.dato = null; N.recibido = 0; N.fresco = false; N.nube = false; try { localStorage.removeItem(CLAVE_NOV); } catch { /* */ } }
+  if (novBien(r.novedades)) { N.dato = r.novedades; N.recibido = Date.now(); N.t = typeof r.t === 'number' && Math.abs(r.t - N.recibido) < 10 * 60000 ? Math.min(r.t, N.recibido) : N.recibido; N.fresco = true; N.nube = r.nube === true; try { localStorage.setItem(CLAVE_NOV, JSON.stringify({ t: N.recibido, d: N.t, n: N.dato, ...(N.nube ? { nube: true } : {}) })); } catch { /* sin lugar: queda en esta apertura */ } }
+  else { N.dato = null; N.recibido = 0; N.t = 0; N.fresco = false; N.nube = false; try { localStorage.removeItem(CLAVE_NOV); } catch { /* */ } }
 }
 // «hoy a las 17:40», «ayer a las…», «mañana a las…», «el 25/11 a las…»
 function cuandoEs(t) {
@@ -753,6 +786,7 @@ function plieguesNuevos(n) {
   return out;
 }
 const tocaArriba = el('div', {}), tocaAbajo = el('div', {}), plataEl = el('div', {});
+const frescoEl = el('p', { class: 'fresco' });   // 02/12 (AL DÍA): «Actualizado hace …», justo arriba de los números
 // «No te toca nada» se dice sólo cuando es cierto y recién dicho: lo acaba de decir la PC (no es lo guardado en el
 // teléfono), el archivo de las rondas está (n.t) y vino sin «toca», y nada está en rojo (ahí lo que manda es eso que falla).
 // Si no se sabe, no se dice.
@@ -896,10 +930,26 @@ function cuentas() {
     if (!plataHL.completo) avisos.push('Faltan operaciones viejas: la bolsa no las dio todas.');
   }
   if (plataHL.sinPrecio.length) avisos.push(`Sin el precio de ${conY(plataHL.sinPrecio)}: no ${plataHL.sinPrecio.length === 1 ? 'está sumado' : 'están sumados'}.`);
+  // 02/12 · «HOY» Y «EN TOTAL», A PRUEBA DE DEPÓSITOS (ella, 14:02: depositó 33,27 traídos de Bitso a PopDEX y la página mostró
+  // «Hoy +74,38 · En total +52,99»; lo real era +7,9 y −13,5. Por caja se cuenta mal mientras la entrada no está en la lista de
+  // la plata, o mientras una billetera se lee vieja con plata que ya llegó a otro lado: contada dos veces). Con el dato del freno
+  // de los topes («fr», fresco y de hoy), los dos números son los suyos: lo que ganan o pierden los programas operando, que no
+  // se mueve con plata que entra ni con plata en viaje; son también los que hacen frenar. La caja queda para «la plata por
+  // lugar», y si se aparta del freno en más de 3 (lo que el freno no acomoda solo), se dice arriba: no es ganancia.
+  const fz = frenoDe(n);
+  let porCaja = null, enViaje = 0;
+  if (fz) {
+    porCaja = caja ? total : null;
+    hoy = fz.dia; total = fz.total;
+    if (porCaja != null) enViaje = porCaja - total;
+    avisos.length = 0;   // lo de la base de las 00:00, los lugares sin dato y los precios cambian la caja, no estos números
+    if (!N.fresco && N.recibido) avisos.push(`Lo de los otros lugares es de ${cuandoEs(N.recibido)}: ${C.pc === 'callada' ? NADIE : 'le estoy preguntando ' + aQuien(C.nube)}.`.replace('de el ', 'del '));
+    if (Math.abs(enViaje) > 3) avisos.push(enViaje > 0 ? `Entró plata o está viajando entre lugares: ${usd(enViaje)} que no son ganancia. No se cuentan hasta que se anoten.` : `Falta plata en las cuentas que se leen: ${usd(enViaje)} (plata viajando entre lugares, o que salió y no se anotó). No es pérdida: no se cuenta.`);
+  }
   // «Quedan»: lo que falta para el tope total, todos los lugares sumados. El tope de hoy de Hyperliquid: el del día, salvo que
   // lo que queda del tope total sea menos.
   const quedan = Math.max(0, TOPE_TOTAL + Math.min(0, total)), maxHL = Math.max(0, Math.min(TOPE_DIA, Math.max(0, -plataHL.dia) + quedan));
-  return { n, ls, conX, caja, anotada, fee, feePor, sinContar, topes, hoy, total, hay, baseT, avisos, quedan, maxHL };
+  return { n, ls, conX, caja, anotada, fee, feePor, sinContar, topes, hoy, total, hay, baseT, avisos, quedan, maxHL, fz, porCaja, enViaje };
 }
 // Un monto con su signo; el número no se parte y «USD» puede bajar al renglón siguiente (letra al doble en un teléfono chico).
 const monto = (x) => [el('span', { class: 'nw' }, usd(x).replace(' USD', '')), ' USD'];
@@ -918,7 +968,7 @@ function bloquePlata() {
     filaHoy, ...(panel ? [panel] : []),
     el('p', { class: 'total' }, 'En total: ', el('b', { class: 'nw ' + clase(k.total) }, usd(k.total)), ` · quedan ${dos(k.quedan)} antes del tope de −${TOPE_TOTAL}`),
     ...k.avisos.map((t) => el('p', { class: 'avisa' }, t)),
-    ...(d && d.nivel > 0 ? [el('div', { class: 'nota fuerte suelta' }, `🔔 Hyperliquid llegó a +${d.nivel} USD a las ${hora(d.cuando)}`)] : []),   // la campanita, escrita (el sonido nunca es la única señal)
+    ...(d && d.nivel > 0 ? [el('div', { class: 'nota fuerte suelta' }, `🔔 Lo que ganan hoy los programas llegó a +${d.nivel} USD a las ${hora(d.cuando)}`)] : []),   // la campanita, escrita (el sonido nunca es la única señal); 02/12: de todos los lugares
     ...pliegue('plata', 'La plata por lugar', 'la plata por lugar', () => [listaPlata(k)], { adentro: true, resumen: k.hay != null ? `${plano(k.hay)} en ${nLugares} lugares` : '' }),
   );
 }
@@ -934,7 +984,10 @@ function listaPlata(k) {
     for (const o of Array.isArray(k.caja.o) ? k.caja.o : []) if (Array.isArray(o) && typeof o[0] === 'string' && o[0] && typeof o[1] === 'number') { lista.append(fila(o[0].slice(0, 24), plano(o[1]), o[2] > 0 ? datoDe(o[2] * 1000) : '')); dicho += o[1]; }
     const falta = k.caja.resto - dicho;   // lo que está en el total y no llegó lugar por lugar (no entró en el mensaje)
     if (Math.abs(falta) >= 0.015) lista.append(fila('Otros lugares', usd(falta).replace(/^\+/, ''), 'no llegó el detalle'));
-    lista.append(fila('Hay en total', plano(k.hay), '', '', true), fila('Entró de afuera', plano(k.caja.entro)), fila('Ganancia total', usd(k.total), 'lo que hay menos lo que entró', clase(k.total), true));
+    // 02/12: con el freno de los topes, «Ganancia total» es la suya; la diferencia con «lo que hay menos lo que entró» va en su
+    // renglón (plata que entró sin anotar o que viaja entre lugares, gas, lecturas de distinta hora): las cuentas cierran.
+    if (k.fz && k.porCaja != null && Math.abs(k.enViaje) >= 0.005) lista.append(fila('Hay en total', plano(k.hay), '', '', true), fila('Entró de afuera', plano(k.caja.entro)), fila('Sin anotar o en viaje', usd(k.enViaje), 'no es ganancia'), fila('Ganancia total', usd(k.total), 'la que cuentan los programas', clase(k.total), true));
+    else lista.append(fila('Hay en total', plano(k.hay), '', '', true), fila('Entró de afuera', plano(k.caja.entro)), fila('Ganancia total', usd(k.total), 'lo que hay menos lo que entró', clase(k.total), true));
   } else {
     for (const p of k.anotada) { lista.append(fila(p[0], plano(p[1]), typeof p[2] === 'string' ? p[2] : '')); dicho += p[1]; }
     lista.append(fila('A la vista', plano(plataHL.vale + dicho), `falta lo que ${N.dato ? quien(N.nube) : quienManda()} todavía no mandó`, '', true));
@@ -1011,12 +1064,15 @@ function datosDelDia(k) {
     items.push({ m: x[1].slice(0, 14), lugar: String(d.l[x[0]] || '').slice(0, 20), n: Math.max(0, Math.floor(+x[2] || 0)), V: [0, ...enP.map((c) => c / 100), x[4] / 100] });
   }
   for (const [m, y] of hlPorMercado(tiempos)) items.push({ m, lugar: 'Hyperliquid', n: y.n, V: [0, ...y.v] });
-  const igual = !k.caja || !d || !(k.caja.bt > 0) || !(d.bt > 0) || k.caja.bt === d.bt;   // la línea y el número de arriba miden desde la misma base
+  // (02/12) con plata sin anotar o en viaje (más de 3 entre la caja y el freno de los topes), la línea por caja la mostraría como
+  // ganancia: no se dibuja y se dice por qué
+  const viaje = !!k.fz && Math.abs(k.enViaje || 0) > 3;
+  const igual = !viaje && (!k.caja || !d || !(k.caja.bt > 0) || !(d.bt > 0) || k.caja.bt === d.bt);   // la línea y el número de arriba miden desde la misma base
   // (sin puntos todavía —recién pasadas las 00:00, antes del primer renglón anotado—, la línea va derecho de 0 a ahora)
   const linea = d && Array.isArray(d.p) && k.hoy != null && igual ? [[0, 0], ...P.map((x) => [x[0], x[1] / 100]), [minAhora, k.hoy]] : null;
   const fin = (it) => it.V[it.V.length - 1], suma = items.reduce((s, it) => s + fin(it), 0);
   const demas = k.hoy != null && d ? k.hoy - suma : null;
-  return { d, linea, items, demas, igual };
+  return { d, linea, items, demas, igual, viaje };
 }
 // Los movimientos grandes de la línea y quién los causó. Entre un punto y el siguiente, cuánto se movió la línea y cuánto puso
 // cada mercado (y «lo demás», lo que no explican las operaciones); la causa es el que más puso en esa dirección. Cuenta como
@@ -1103,7 +1159,7 @@ function panelDia(k) {
     const movs = movimientos(x.linea, x.items), { svg, sinLugar } = dibujoDelDia(x.linea, movs, x.items);
     caja.append(svg);
     if (sinLugar.length) caja.append(el('p', { class: 'chica' }, 'También: ' + sinLugar.map((mv) => `${hhmm(x.linea[mv.j][0])} ${mv.d > 0 ? '▲' : '▼'} ${nombreDe(mv.quien, x.items)} ${firmado(mv.c)}`).join(' · ') + '.'));
-  } else if (x.d) caja.append(el('p', { class: 'chica estadodia' }, k.hoy == null || !Array.isArray(x.d.p) ? 'Sin el dato de las 00:00 no se puede dibujar el día.' : !x.igual ? `El número de arriba y lo que mandó ${quien(x.d.nube === true)} miden desde distinto momento: le pregunto de nuevo.` : 'Todavía no hay puntos del día para dibujar.'));
+  } else if (x.d) caja.append(el('p', { class: 'chica estadodia' }, k.hoy == null || !Array.isArray(x.d.p) ? 'Sin el dato de las 00:00 no se puede dibujar el día.' : x.viaje ? 'Hay plata sin anotar o viajando entre lugares: la línea del día la contaría como ganancia, así que no se dibuja hasta que se anote.' : !x.igual ? `El número de arriba y lo que mandó ${quien(x.d.nube === true)} miden desde distinto momento: le pregunto de nuevo.` : 'Todavía no hay puntos del día para dibujar.'));
   // cada mercado, de mayor ganancia a mayor pérdida, y lo demás
   const fin = (it) => it.V[it.V.length - 1], veces = (n) => (n === 1 ? '1 operación' : `${n.toLocaleString('es-AR')} operaciones`);
   const fila = (que, gris, cuanto, cls = '', extra = '') => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que, ...(gris ? [el('span', { class: 'gris' }, gris)] : [])), el('span', { class: 'res ' + cls }, cuanto));
@@ -1134,7 +1190,8 @@ function tarjetaNumeros(k) {
     `Tope total: −${TOPE_TOTAL}. Va ${usd(k.total)}: quedan ${dos(k.quedan)}.`,
     `Comisiones de hoy: ${dos(k.fee)} USD` + (k.feePor.length > 1 ? ` (${k.feePor.map(([q, f]) => `${q} ${dos(f)}`).join(' · ')})` : '') + '.'];
   if (plataHL.fee < -0.005) ps.push(`Hyperliquid te devolvió ${dos(-plataHL.fee)}.`);
-  if (k.caja) ps.push(`Cómo se cuenta: lo que valen hoy todas las cuentas y billeteras (${dos(k.hay)}) menos lo que entró de afuera (${dos(k.caja.entro)}).` + (k.baseT ? ` «Hoy» es la diferencia con el total de ${cuandoEs(k.baseT)} (${usd(k.caja.base)}).` : ''));
+  if (k.fz) ps.push(`Cómo se cuenta (02/12): «Hoy» y «En total» son lo que ganan o pierden los programas operando, en todos los lugares. Lo cuenta el freno de los topes, que no se mueve con plata que entra ni con plata que viaja entre lugares; con esos mismos números frena.` + (k.porCaja != null ? ` Por caja (lo que valen hoy todas las cuentas, ${dos(k.hay)}, menos lo que entró de afuera, ${dos(k.caja.entro)}) da ${usd(k.porCaja)}.` : ''));
+  else if (k.caja) ps.push(`Cómo se cuenta: lo que valen hoy todas las cuentas y billeteras (${dos(k.hay)}) menos lo que entró de afuera (${dos(k.caja.entro)}).` + (k.baseT ? ` «Hoy» es la diferencia con el total de ${cuandoEs(k.baseT)} (${usd(k.caja.base)}).` : ''));
   if (!k.caja) ps.push(...k.sinContar);   // con la caja no hace falta: el total ya cuenta lo que vale cada lugar, se mida desde cuando se mida
   ps.push(`En Hyperliquid solo, lo de hoy da ${usd(plataHL.dia)} y desde el principio ${usd(plataHL.total)}: es lo que muestra el gráfico.` + (plataHL.completo ? '' : ' Faltan operaciones viejas: la bolsa no las dio todas.'));
   return el('div', { class: 'tarjeta nov' }, ...ps.map((t) => el('p', {}, t)));
@@ -1281,7 +1338,7 @@ function pintarMas() {
     : 'El gráfico «Ganancia por día» cuenta sólo Hyperliquid, en USD y ya sin la comisión' + (primerDiaMem ? `, desde el ${+primerDiaMem.slice(8)}/${+primerDiaMem.slice(5, 7)}` : '') + '. «Hoy» y «En total» cuentan todos los lugares.');
   como.push('Tocando «Hoy» se abre cómo fue el día: la línea de 00:00 a ahora (la misma cuenta de «Hoy»), el mercado que más causó cada subida o bajada grande y cuánto lleva cada mercado. Cada mercado se cuenta por sus operaciones: lo cobrado menos lo pagado, más lo que tiene al precio del momento, menos la comisión.');
   como.push('«Lo que está haciendo» muestra las últimas operaciones que cerraron algo, de todos los lugares, y cuánto dejó cada una (precio promedio, menos la comisión). Las que sólo abren no van: todavía no dejaron nada. «Actividades ahora» muestra qué corre en este momento.');
-  como.push('La página se actualiza sola una vez por minuto, y si se publica otra versión, se recarga sola.' + (ultimoBien ? ` Actualizado a las ${hora(ultimoBien)}.` : ''));
+  como.push('La página se actualiza sola: Hyperliquid una vez por minuto y los otros lugares cada 3 minutos mientras la mirás (y al volver a ella, en el momento). Si se publica otra versión, se recarga sola.' + (ultimoBien ? ` Actualizado a las ${hora(ultimoBien)}.` : ''));
   if (CARA.puede !== false) como.push('Tu cara: ' + CARA_HONESTO + ' Con la sesión iniciada no la pide: quien tenga tu celu desbloqueado entra.');
   out.push(...pliegue('como', 'Cómo funciona', 'cómo funciona', () => [el('div', { class: 'tarjeta nov' }, ...como.map((t) => el('p', {}, t))),
     ...(partes.length ? [grupo(pliegue('partes', 'El motor, la PC y Claude', 'el motor, la PC y Claude', () => [el('div', { class: 'tarjeta nov partes' }, ...partes.map((x) => el('p', {}, el('b', {}, punto(x.titulo)), ...(x.texto || []).map((t) => ' ' + t))))]))] : [])]));
@@ -1351,9 +1408,8 @@ function pintarSonido() {
     sonidoQuiere = true; try { localStorage.setItem('sonido', 'si'); } catch {}
     if (await despertarSonido()) sonar();   // al activarlo se escucha cómo suena
   });
-  // 01/12: la campanita sigue contando lo ganado y cerrado HOY EN HYPERLIQUID (lo que la página lee sola, al momento); «Hoy»,
-  // arriba, cuenta todos los lugares. Se dice acá para que no se confundan.
-  sonido.replaceChildren(b, el('p', { class: 'chica' }, 'Suena una campanita cuando lo ganado hoy en Hyperliquid sube un dólar más.'));
+  // 02/12: la campanita cuenta lo ganado hoy operando en TODOS los lugares (antes, sólo lo cerrado en Hyperliquid). Lo dice acá.
+  sonido.replaceChildren(b, el('p', { class: 'chica' }, 'Suena una campanita cada vez que lo que ganan hoy los programas, en todos los lugares juntos, sube un dólar más. No suena por plata que entra ni por plata que se mueve entre lugares.'));
   pintarMas();   // el renglón del desplegable dice si está prendido
 }
 // Cualquier toque fuera de los botones de frenar despierta el sonido (el navegador lo pide) y hace sonar lo que quedó pendiente.
@@ -1362,14 +1418,37 @@ document.addEventListener('click', async (e) => {
   if (await despertarSonido() && sonidoPendiente) sonar();
 }, true);
 document.addEventListener('touchstart', () => {}, { passive: true });   // para que el iPhone marque el botón apretado
-// Hasta qué dólar entero llegó hoy lo ganado y cerrado, y a qué hora. Suena una vez por cada dólar nuevo del día.
-function dolarArriba(deHoy, dia) {
-  let suma = 0, nivel = 0, cuando = 0;
-  for (const f of deHoy) { suma += netoDe(f); const k = Math.floor(suma + 1e-9); if (k > nivel) { nivel = k; cuando = f.time; } }
-  let visto = { dia, nivel: 0 };
-  try { const g = JSON.parse(localStorage.getItem('dolar') || 'null'); if (g && g.dia === dia && g.nivel >= 0) visto = g; } catch { /* empieza en 0 */ }
-  if (nivel > visto.nivel) { try { localStorage.setItem('dolar', JSON.stringify({ dia, nivel })); } catch {} sonar(); }
-  return { nivel, cuando };
+// ---------- LA CAMPANITA, DE TODOS LOS LUGARES (02/12/2026) ----------
+// Ella, ~13:50: «el sonido de ganar un dólar debe estar por ganancia por cualquier concepto, no solo hyperliquid». Hasta hoy
+// contaba lo ganado y cerrado hoy en Hyperliquid (lo que la página lee sola), y lo que más gana es PopDEX. Ahora cuenta lo que
+// ganan hoy los programas OPERANDO en todos los lugares juntos: «fr» del freno de los topes, que manda la PC o el servidor
+// (motor/celu-novedades.mjs, leerFreno; motor/REGLA-topes-solos.txt). Ese número no se mueve con plata que entra (un depósito)
+// ni con plata que viaja entre lugares (el +28 falso del 01/12 a la noche): el freno no cuenta las subas de golpe de 5 o más ni
+// lo que cambia con el programa apagado y la cuenta en cero, y de Hyperliquid toma la ganancia que da la bolsa, sin depósitos ni
+// retiros. Suena una vez por cada dólar entero nuevo del día (se recuerda en el teléfono: «dolar2»; a las 00:00 vuelve a 0), con
+// un dato de hoy y de hace menos de 10 minutos. Sin ese dato no suena: no vuelve a contar sólo Hyperliquid (serían dos cuentas
+// distintas y podría sonar dos veces por el mismo dólar). Lo mismo queda escrito arriba (el sonido nunca es la única señal).
+const FRENO_FRESCO_MS = 10 * 60000;
+function frenoDe(n) {
+  const f = n && Array.isArray(n.fr) ? n.fr : null;
+  if (!f || f.length < 4 || ![0, 1, 2].every((i) => typeof f[i] === 'number' && Number.isFinite(f[i])) || !(f[3] > 0)) return null;
+  const t = f[3] * 1000;
+  if (Date.now() - t > FRENO_FRESCO_MS || t - Date.now() > 5 * 60000 || diaDe(t) !== diaDe(Date.now())) return null;
+  return { op: f[0], dia: f[1], total: f[2], t, fd: !!((f[4] | 0) & 1), ft: !!((f[4] | 0) & 2) };
+}
+let campana = null;   // { dia, nivel, cuando }: hasta qué dólar llegó hoy y a qué hora (lo de «dolar2», también sin almacenamiento)
+function campanaTodo() {
+  const hoy = diaDe(Date.now());
+  if (!campana || campana.dia !== hoy) {
+    campana = { dia: hoy, nivel: 0, cuando: 0 };
+    try { const g = JSON.parse(localStorage.getItem('dolar2') || 'null'); if (g && g.dia === hoy && g.nivel >= 0) campana = { dia: hoy, nivel: Math.floor(g.nivel), cuando: +g.cuando || 0 }; } catch { /* empieza en 0 */ }
+  }
+  const f = frenoDe(N.dato);
+  if (f) {
+    const nivel = Math.floor(f.op + 1e-9);
+    if (nivel > campana.nivel) { campana = { dia: hoy, nivel, cuando: f.t }; try { localStorage.setItem('dolar2', JSON.stringify(campana)); } catch { /* queda en memoria */ } sonar(); }
+  }
+  return campana.nivel > 0 ? campana : null;
 }
 
 // LA PÁGINA LEE POCO (24/11): la bolsa cuenta las lecturas por conexión, y en casa el celu comparte la conexión con los
@@ -1432,8 +1511,14 @@ function guardarLibro(cuenta, dias, ultimas, hoy) {
   const ult = ultimas.map((f) => ({ ...(typeof f.dir === 'string' ? { dir: f.dir.slice(0, 14) } : {}), time: f.time, tid: f.tid, coin: f.coin, side: f.side, px: f.px, sz: f.sz, closedPnl: f.closedPnl, fee: f.fee, crossed: !!f.crossed }));
   try { localStorage.setItem(claveLibro(cuenta), JSON.stringify({ hasta: inicioDe(hoy), dias: cerrados, ult })); } catch { /* sin lugar: la próxima vez lee todo de nuevo */ }
 }
+// 02/12 (AL DÍA): una lectura en curso se respeta, salvo que sea de antes de irse de la página o tenga más de 45 s (en el
+// iPhone podía quedar colgada y la página no volvía a leer hasta cerrarla); la que queda reemplazada no pinta nada. Si falla
+// (sin señal), prueba de nuevo a los 10 s, dos veces; si la bolsa pide esperar (429), espera los dos minutos de siempre.
+let ocupadoDesde = 0, lecturaGen = 0, ultimoIntento = 0, fallasHL = 0;
 async function actualizar(cuenta) {
-  if (ocupado || Date.now() < esperaHasta) return; ocupado = true;
+  if (Date.now() < esperaHasta) return;
+  if (ocupado && Date.now() - ocupadoDesde < 45000 && !(ocupadoDesde < ultimaOculta)) return;
+  const gen = ++lecturaGen; ocupado = true; ocupadoDesde = ultimoIntento = Date.now();
   try {
     // El motor opera en dos bolsas chicas (io y xyz): se leen las dos y se juntan.
     // frontendOpenOrders (24/11): pesa lo mismo que openOrders y dice cuáles son frenos en la bolsa (isTrigger) y cuál
@@ -1455,15 +1540,19 @@ async function actualizar(cuenta) {
     }
     // Sin órdenes a la vista se mira una vez más, y sólo si hace poco las hubo (24/11: antes miraba dos veces más siempre).
     if (tocaOrdenes && !ordenes.length && Date.now() - ordenVista < 3 * 60000) { await esperar(1500); ordenes = await leerOrdenes(); }
+    if (gen !== lecturaGen) return;   // otra lectura, más nueva, la reemplazó
     if (tocaOrdenes) { ordenesMem = Array.isArray(ordenes) ? ordenes : []; ordenesT = Date.now(); }
     if (Array.isArray(ordenes) && ordenes.length) { ordenVista = Date.now(); try { localStorage.setItem('ordenVista', String(ordenVista)); } catch { /* */ } }
-    ultimoBien = Date.now();
+    ultimoBien = Date.now(); fallasHL = 0;
     ultimoDato = { cuenta, perp, spot, ordenes: Array.isArray(ordenes) ? ordenes : [], fills: Array.isArray(fills) ? fills : [] };
     pintar(ultimoDato);
+    pintarFresco();
   } catch (e) {
+    if (gen !== lecturaGen) return;
     if (/429/.test(String(e && e.message))) esperaHasta = Date.now() + ESPERA_429_MS;
+    else if (fallasHL++ < 2) setTimeout(() => { if (!document.hidden && !CARA.cerrada) actualizar(cuenta); }, 10000);
     pintarError(e);
-  } finally { ocupado = false; }
+  } finally { if (gen === lecturaGen) ocupado = false; }
 }
 
 // ---------- el gráfico: la ganancia de cada día, en columnas ----------
@@ -1713,7 +1802,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   const ultFill = ult[0] || null, ultima = ultFill ? ultFill.time : 0;
   guardarLibro(cuenta, dias, ult, hoyDia);
   const deHoy = fills.filter((f) => f.time >= hoy).sort((a, b) => a.time - b.time);
-  const dolar = dolarArriba(deHoy, hoyDia);
+  const dolar = campanaTodo();   // 02/12: la campanita cuenta todos los lugares (LA CAMPANITA, DE TODOS LOS LUGARES)
   const nuestras = ordenes;
   const operando = nuestras.length > 0 || Date.now() - ordenVista < 3 * 60000;
   // Si lo último fue cerrar tomando (el freno, un arranque o la salida de los 60 min) y no hay órdenes: puede ser la pausa
@@ -1742,11 +1831,19 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   const progsPC = (C.pc === 'contesta' && C.r ? (C.r.programas || []) : []).filter((x) => !x.lugar), esperan = progsPC.filter((x) => x.espera === 'papel').length;
 
   // El semáforo dice siempre si hay algo para hacer (regla de diseño 1: si lo que toca es esperar, la pantalla lo dice).
+  // 02/12: LOS TOPES, DE TODOS LOS LUGARES. Los topes de ella (−15 en el día, −60 en total) son de todo el motor junto, y desde el
+  // 02/12 a las 13:39 los hace cumplir el freno de los topes (motor/nube/freno-topes.mjs). Con su dato («fr», fresco y de hoy) el
+  // semáforo dice lo mismo que hace el freno: su «hoy» y su total (sin plata que entra ni plata en viaje) y si ya frenó. Sin ese
+  // dato, como antes: lo de Hyperliquid, y lo dice.
+  const fz = frenoDe(N.dato), todos = (x) => `${usd(x)} con lo que operan los programas, en todos los lugares`;
   let tipo, corto, grande, chico, tranqui = false;
-  if (totalCon <= -TOPE_TOTAL) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `Hyperliquid perdió ${plano(-totalCon)} en total. El programa paró solo y no vuelve a operar hasta que lo decidas. No hace falta hacer nada.`; }
-  else if (diaCon <= -TOPE_DIA) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy Hyperliquid perdió ${plano(-diaCon)}. El programa frena solo hasta mañana. No hace falta hacer nada.`; }
+  if (fz && (fz.ft || fz.total <= -TOPE_TOTAL)) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `En total va ${todos(fz.total)}. ${fz.ft ? 'El freno de los topes dejó PARAR en todos los programas: no vuelven a operar hasta que lo decidas.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
+  else if (fz && (fz.fd || fz.dia <= -TOPE_DIA)) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy va ${todos(fz.dia)}. ${fz.fd ? 'El freno de los topes los paró hasta mañana.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
+  else if (!fz && totalCon <= -TOPE_TOTAL) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `Hyperliquid perdió ${plano(-totalCon)} en total. El programa paró solo y no vuelve a operar hasta que lo decidas. No hace falta hacer nada.`; }
+  else if (!fz && diaCon <= -TOPE_DIA) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy Hyperliquid perdió ${plano(-diaCon)}. El programa frena solo hasta mañana. No hace falta hacer nada.`; }
   else if (valorPos > POSICION_MAX || demasiadas) { tipo = 'alto'; corto = 'Algo raro'; grande = 'Algo raro: el guardián actúa'; chico = 'Hay más posición u órdenes de lo permitido. El guardián las saca solo y avisa a Claude.'; }
-  else if (diaCon <= -0.7 * TOPE_DIA) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `En Hyperliquid hoy va ${usd(diaCon)}. Si llega a −${TOPE_DIA} USD, para solo.`; }
+  else if (fz && fz.dia <= -0.7 * TOPE_DIA) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `Hoy va ${todos(fz.dia)}. Si llega a −${TOPE_DIA} USD, el freno de los topes para todo solo.`; }
+  else if (!fz && diaCon <= -0.7 * TOPE_DIA) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `En Hyperliquid hoy va ${usd(diaCon)}. Si llega a −${TOPE_DIA} USD, para solo.`; }
   else if (!nTotal && !nuestras.length) { tipo = 'nada'; corto = 'Sin operar'; grande = 'Todavía sin operar'; chico = 'La cuenta no tiene operaciones ni órdenes. Cuando el programa arranque, aparecen acá.'; }
   else if (pausa) { tipo = 'ok'; corto = 'En pausa'; grande = 'En pausa, sin plata en juego'; chico = `A las ${hora(ultFill.time)} cerró todo. Si fue el freno, vuelve a operar solo a las ${hora(ultFill.time + 30 * 60000)}. En Hyperliquid hoy va ${usd(diaCon)}.`; tranqui = true; }
   else if (!operando && !tam && Date.now() - ultima > 30 * 60000) { tipo = 'ojo'; corto = 'Quieto'; grande = `Quieto ${haceCuanto(ultima)}`; chico = 'Sin órdenes ni posición: no hay plata en juego. Puede estar esperando a que su prueba en papel vuelva a ganar, o detenido. Si el programa se cae, el guardián avisa.'; }
@@ -1766,7 +1863,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // día (el histórico; es de Hyperliquid y lo dice su título), qué está haciendo, las últimas operaciones y «Más detalle»
   // (los desplegables: ahí están también el sonido, la cara y la hora de la última lectura, que antes iban sueltos al pie).
   // Si hay que frenar, o con la letra muy grande, «Te toca» baja debajo de los botones de frenar.
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, grafTitulo, grafico(dias, hoyDia, abierta, cuenta), opsEl, mercadosEl, sesionEl, mas);   // 01/12 13:30: lo que está haciendo, después las actividades y la sesión
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, frescoEl, plataEl, grafTitulo, grafico(dias, hoyDia, abierta, cuenta), opsEl, mercadosEl, sesionEl, mas);   // 01/12 13:30: lo que está haciendo, después las actividades y la sesión
   pintarNovedades();   // «No te toca nada» depende del estado del motor, que se acaba de decidir
   // 01/12 08:30: con «Cómo fue el día» abierto, lo de los otros lugares se le pide a la PC cada 5 minutos (no en cada minuto)
   if (abiertos.has('hoy') && leerCanal() && !DIA.pidiendo && Date.now() - DIA.pedido > DIA_CADA_MS) pedirDia();
@@ -1793,8 +1890,8 @@ function cargarOps() {
   if (OPS.dato) return;
   try { const g = JSON.parse(localStorage.getItem('ops1') || 'null'); if (opsBien(g)) { OPS.dato = g; OPS.recibido = 0; } } catch { /* nada guardado */ }
 }
-async function pedirOps() {
-  const canal = leerCanal(); if (!canal || OPS.pidiendo || Date.now() - OPS.pedido < OPS_CADA_MS) return;
+async function pedirOps(cada = OPS_CADA_MS) {   // 02/12: después de una pregunta sola (cada 3 min), «ops» va cada 9 (el canal tiene límite)
+  const canal = leerCanal(); if (!canal || OPS.pidiendo || Date.now() - OPS.pedido < cada) return;
   OPS.pidiendo = true; OPS.pedido = Date.now(); pintarOps();
   const id = sena(); let r = null;
   try { await publicar(canal, 'ops ' + id); r = await esperarRespuesta(canal, 'ops', id, 25); } catch { /* sin señal */ }
@@ -1842,7 +1939,7 @@ function pintarError(e) {
   L.motor = pideEsperar
     ? { tipo: 'nada', corto: 'En espera', titulo: 'La bolsa pidió esperar', texto: [`Hay muchas lecturas juntas desde esta conexión. Pruebo de nuevo solo a las ${hora(esperaHasta)}.${viejo} El programa en la PC sigue igual.`], atencion: true }
     : { tipo: 'nada', corto: 'Sin leer', titulo: 'No puedo leer la cuenta', texto: [`El celu no llega a Hyperliquid (${e.message}). Pruebo de nuevo solo.${viejo} El programa en la PC sigue igual.`], atencion: true };
-  if (app.firstChild !== tocaArriba) app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, opsEl, mercadosEl, sesionEl, mas);   // si ya había números, quedan: sólo cambia el estado
+  if (app.firstChild !== tocaArriba) app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, frescoEl, plataEl, opsEl, mercadosEl, sesionEl, mas);   // si ya había números, quedan: sólo cambia el estado
   pintarNovedades();
 }
 // ---------- LA CARA: abrir la página con la llave de acceso del teléfono (27/11/2026) ----------
@@ -2065,6 +2162,65 @@ async function revisarVersion(motivo) {
   } catch { /* sin red: la próxima vez */ } finally { versionMirando = false; }
 }
 
+// ---------- AL DÍA (02/12/2026) ----------
+// Ella, ~14:00: «El motor tarda en actualizar y lo tengo que cerrar y volver a abrir». Por qué (medido el 02/12):
+//  1. Lo de los otros lugares (PopDEX, Hibachi…: «Hoy», «En total», «Lo que está haciendo», las actividades) se le preguntaba a
+//     la PC SÓLO al abrir y al volver a la página. Con la página abierta y a la vista, sólo se movía Hyperliquid.
+//  2. Si la página se iba al fondo con una pregunta o una lectura en curso, al volver esa pregunta seguía «en curso» (el iPhone
+//     congela los relojes de la página) y no se preguntaba de nuevo; después vencía y decía «Ni la PC ni el servidor contestan».
+//  3. Un pedido a medias podía no terminar nunca, y mientras tanto no se pedía nada más (ahora se corta solo: conTope).
+//  4. La PC casi siempre contesta en 3 a 8 s, pero a veces tarda 11 a 27 s (y el 02/12 a las 11:30, cinco minutos): una sola
+//     falta ya era «no contesta» hasta volver a la página.
+// Ahora: mientras está a la vista, cada 3 minutos le pregunta sola a la PC (y «ops» cada 9); al volver a la página (también
+// cuando el iPhone la saca de su memoria, «pageshow», o cuando toma el foco) pide todo en el momento si lo último tiene más de
+// 45 s, aunque haya quedado algo colgado de antes de irse; si la PC no contesta, pregunta de nuevo a los 8 s (dos veces) y
+// después sigue cada 3 minutos; y arriba de los números dice «Actualizado hace …» con la hora de los datos (Hyperliquid, la de
+// la lectura; los otros lugares, la que trae la respuesta de la PC o del servidor). Nada sale de caché: los pedidos van con
+// «no-store» y la página no tiene service worker (la versión nueva la trae «LA PÁGINA SE ACTUALIZA SOLA», más abajo).
+// EL CANAL TIENE LÍMITE: ntfy.sh deja 250 mensajes por día por conexión (docs.ntfy.sh/publish, «Limitations»: «On ntfy.sh, the
+// daily message limit is 250») y cada pregunta son dos (la pregunta y la respuesta); el 02/12 el canal llevaba ~96 en 12 horas.
+// Por eso las preguntas solas (las de cada 3 minutos y los reintentos) son como mucho 24 por día (72 minutos mirando la
+// página), y si el canal contesta 429 (lleno) no pregunta sola por una hora. Abrir, volver y «Frenar todo» preguntan siempre.
+const PC_CADA_MS = 3 * 60000, OPS_AUTO_MS = 9 * 60000, PC_VOLVER_MS = 45000, PC_REINTENTO_MS = 8000, AUTO_MAX_DIA = 24, CANAL_LLENO_MS = 3600e3;
+let ultimaOculta = 0, canalLleno = 0, autoHoy = null;
+function autoCuenta() {
+  const hoy = diaDe(Date.now());
+  if (!autoHoy || autoHoy.d !== hoy) { autoHoy = { d: hoy, n: 0 }; try { const x = JSON.parse(localStorage.getItem('auto1') || 'null'); if (x && x.d === hoy && x.n >= 0) autoHoy = { d: hoy, n: Math.floor(x.n) }; } catch { /* en memoria */ } }
+  return autoHoy;
+}
+const autoQueda = () => Date.now() - canalLleno >= CANAL_LLENO_MS && autoCuenta().n < AUTO_MAX_DIA;
+function contarAuto() { const a = autoCuenta(); a.n++; try { localStorage.setItem('auto1', JSON.stringify(a)); } catch { /* en memoria */ } }
+// «hace 12 s», «hace 4 min», o la hora si es de hace más de una hora y media
+function hace(t) {
+  const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  return s < 60 ? `hace ${s} s` : s < 90 * 60 ? `hace ${Math.floor(s / 60)} min` : cuandoEs(t).replace(/^hoy /, '');
+}
+function pintarFresco() {
+  const hl = ultimoBien, canal = !!leerCanal(), otros = canal && N.dato ? (N.t || N.recibido) : 0;
+  let t = '';
+  if (hl && otros) t = Math.abs(hl - otros) < 90000 ? `Actualizado ${hace(Math.min(hl, otros))}.` : `Hyperliquid, actualizado ${hace(hl)}; los otros lugares, ${hace(otros)}.`;
+  else if (hl) t = `${canal ? 'Hyperliquid, actualizado' : 'Actualizado'} ${hace(hl)}.`;
+  else if (otros) t = `Los otros lugares, actualizados ${hace(otros)}.`;
+  if (t && canal && preguntando) t += ' Actualizando…';
+  if (frescoEl.textContent !== t) frescoEl.textContent = t;
+}
+// Al volver a la página, o cuando se la mira de nuevo: todo en el momento (lo de la PC, si lo último tiene más de 45 s).
+function refrescar(motivo) {
+  if (CARA.cerrada || document.hidden) return;
+  const c = leerCuenta(); if (!c) return;
+  if (Date.now() - ultimoIntento > 5000 || ocupadoDesde < ultimaOculta) actualizar(c);
+  if (leerCanal() && (C.pc !== 'contesta' || Date.now() - C.cuando >= PC_VOLVER_MS || (preguntando && preguntaDesde < ultimaOculta))) preguntarPC(motivo);
+  if (abiertos.has('hoy') && Date.now() - DIA.pedido > 60000) pedirDia();
+  pintarFresco();
+}
+// Cada 10 s, con la página a la vista: el «hace …», la cuenta si su reloj de cada minuto se durmió, y lo de la PC cada 3 minutos.
+function alDia() {
+  pintarFresco();
+  if (document.hidden || CARA.cerrada) return;
+  const c = leerCuenta(); if (!c) return;
+  if (Date.now() - ultimoIntento > CADA_MS + 20000 && Date.now() >= esperaHasta) actualizar(c);
+  if (leerCanal() && (!preguntando || Date.now() - preguntaDesde > 40000) && Date.now() - C.cuando >= PC_CADA_MS && autoQueda()) { contarAuto(); preguntarPC('reloj'); }
+}
 function arrancar() {
   if (CARA.cerrada) { pintarCandado(); return; }   // protegida con la cara: primero la cara
   U = medirLetra();
@@ -2073,25 +2229,31 @@ function arrancar() {
   L.motor = { tipo: 'nada', corto: 'Leyendo', titulo: 'Leyendo la cuenta…', texto: [] };
   cargarNovedades();   // lo último que dijo la PC, guardado en el teléfono: se ve enseguida, con su hora
   cargarOps();   // 01/12 13:30: lo último que contestó «ops», guardado en el teléfono
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, plataEl, opsEl, mercadosEl, sesionEl, mas); pintarNovedades();
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, frescoEl, plataEl, opsEl, mercadosEl, sesionEl, mas); pintarNovedades();
   fillsMem = null; ultimoDato = null;
   ordenesT = 0; ordenesMem = [];
+  lecturaGen++; ocupado = false;   // 02/12: una lectura de antes (de otra cuenta o de antes de volver a arrancar) ya no pinta nada
   clearInterval(timer); actualizar(cuenta); timer = setInterval(() => actualizar(cuenta), CADA_MS);
-  preguntarPC();
+  preguntarPC('abrir');
+  pintarFresco();
 }
 // Al volver a la página: si está protegida y estuvo 5 minutos o más fuera, pide la cara; si no, lee de nuevo como siempre.
 // Mientras está fuera, protegida, lo de adentro se tapa (por si el teléfono saca una foto para la lista de apps).
 // (01/12 13:30) Con la sesión iniciada, ni se tapa ni pide la cara al volver.
+// (02/12, AL DÍA) Al volver: refrescar() pide todo en el momento, aunque haya algo colgado de antes de irse. Lo mismo cuando el
+// iPhone la saca de su memoria («pageshow» con «persisted») y cuando toma el foco; si llegan juntos, pide una sola vez.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { CARA.oculta = Date.now(); if (CARA.llave && !CARA.cerrada && !sesionIniciada()) document.body.classList.add('tapado'); return; }
+  if (document.hidden) { CARA.oculta = ultimaOculta = Date.now(); if (CARA.llave && !CARA.cerrada && !sesionIniciada()) document.body.classList.add('tapado'); return; }
   document.body.classList.remove('tapado');
   setTimeout(() => revisarVersion('volver'), 0);   // 01/12: si se publicó otra versión, se recarga sola («LA PÁGINA SE ACTUALIZA SOLA»)
   if (CARA.cerrada) return;
   if (CARA.llave && !sesionIniciada() && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) { cerrarConCara(); return; }
-  const c = leerCuenta(); if (c) { actualizar(c); preguntarPC(); if (abiertos.has('hoy') && Date.now() - DIA.pedido > 60000) pedirDia(); }
+  refrescar('volver');
 });
-window.addEventListener('pagehide', () => { CARA.oculta = Date.now(); });
-window.addEventListener('pageshow', (e) => { if (e.persisted && CARA.llave && !sesionIniciada() && !CARA.cerrada && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) cerrarConCara(); if (e.persisted) setTimeout(() => revisarVersion('volver'), 0); });
+window.addEventListener('pagehide', () => { CARA.oculta = ultimaOculta = Date.now(); });
+window.addEventListener('pageshow', (e) => { if (e.persisted && CARA.llave && !sesionIniciada() && !CARA.cerrada && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) cerrarConCara(); if (e.persisted) { setTimeout(() => revisarVersion('volver'), 0); refrescar('volver'); } });
+window.addEventListener('focus', () => refrescar('volver'));
+setInterval(alDia, 10000);   // 02/12 (AL DÍA): cada 10 s, con la página a la vista
 window.addEventListener('hashchange', arrancar);
 // Al abrir: si está protegida, primero la cara (nada se lee ni se dibuja antes). Después se averigua si el teléfono puede.
 CARA.llave = leerLlave();
