@@ -20,6 +20,14 @@
   --rojo: #a3191b; --rojo-fondo: #fde4e4; --gris-fondo: #ebebeb;
   --frenar: #2f4050; --frenar-texto: #ffffff; --prueba: #5b2a86;
   --graf-gana: #008300; --graf-pierde: #e34948; --eje: #8a8780;
+  --cab-fondo: #162a45; --cab-texto: #ffffff; --cab-borde: #b45309;
+  --tab-hoy: #0f4c81; --tab-vivo: #0f5c52; --tab-mas: #4338ca; --tab-texto: #ffffff;
+  --info-fondo: #e8f1fb; --info-borde: #1e40af; --info-texto: #1e3a8a;
+  --barra-fondo: #e4e1da;
+  --lug-pop-bg: #f3e8ff; --lug-pop-fg: #5b21b6;
+  --lug-hib-bg: #e6f7f5; --lug-hib-fg: #0f5c52;
+  --lug-hl-bg: #e8f1fb; --lug-hl-fg: #0f4c81;
+  --lug-ext-bg: #fff1d6; --lug-ext-fg: #7a4b00;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -28,6 +36,14 @@
     --rojo: #ff9a9a; --rojo-fondo: #3d1414; --gris-fondo: #2a2a2a;
     --frenar: #c9d6e2; --frenar-texto: #101418; --prueba: #d9c2ff;
     --graf-gana: #0ca30c; --graf-pierde: #e66767; --eje: #8a8780;
+    --cab-fondo: #1a2c44; --cab-texto: #f2f2f2; --cab-borde: #f59e0b;
+    --tab-hoy: #60a5fa; --tab-vivo: #5eead4; --tab-mas: #c4b5fd; --tab-texto: #101418;
+    --info-fondo: #172538; --info-borde: #60a5fa; --info-texto: #bfdbfe;
+    --barra-fondo: #333333;
+    --lug-pop-bg: #2e1a47; --lug-pop-fg: #e9d5ff;
+    --lug-hib-bg: #11332f; --lug-hib-fg: #99f6e4;
+    --lug-hl-bg: #162b47; --lug-hl-fg: #bfdbfe;
+    --lug-ext-bg: #3a2a07; --lug-ext-fg: #ffcf70;
   }
 }
 :root[data-theme="dark"] {
@@ -36,6 +52,14 @@
   --rojo: #ff9a9a; --rojo-fondo: #3d1414; --gris-fondo: #2a2a2a;
   --frenar: #c9d6e2; --frenar-texto: #101418; --prueba: #d9c2ff;
   --graf-gana: #0ca30c; --graf-pierde: #e66767; --eje: #8a8780;
+  --cab-fondo: #1a2c44; --cab-texto: #f2f2f2; --cab-borde: #f59e0b;
+  --tab-hoy: #60a5fa; --tab-vivo: #5eead4; --tab-mas: #c4b5fd; --tab-texto: #101418;
+  --info-fondo: #172538; --info-borde: #60a5fa; --info-texto: #bfdbfe;
+  --barra-fondo: #333333;
+  --lug-pop-bg: #2e1a47; --lug-pop-fg: #e9d5ff;
+  --lug-hib-bg: #11332f; --lug-hib-fg: #99f6e4;
+  --lug-hl-bg: #162b47; --lug-hl-fg: #bfdbfe;
+  --lug-ext-bg: #3a2a07; --lug-ext-fg: #ffcf70;
 }
 * { box-sizing: border-box; }
 html { font-size: 106.25%; -webkit-text-size-adjust: 100%; }
@@ -50,15 +74,65 @@ h1 { font-size: var(--f15); font-weight: 600; color: var(--suave); margin: 4px 0
 /* LA CABEZA (01/12/2026, ella: «reducí un poco la parte superior»): el estado y «Frenar todo» chico comparten el renglón de
    arriba (el estado a la izquierda, el botón a la derecha). Si no entran lado a lado —letra grande, una caja de algo que
    falla—, el botón baja solo debajo del estado, como antes. Los dos siguen siendo los de siempre. */
-.cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 0 8px; }
-.cabeza .estado { flex: 1 1 11em; min-width: 0; margin: 0; }
-.cabeza.cajas .estado { flex-basis: 100%; }
-.frenoslot { flex: 0 0 auto; margin-left: auto; }
-.cabeza.cajas .frenoslot { margin-left: 0; }
+.cabeza { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; }
+.cab-motor { background: var(--cab-fondo); color: var(--cab-texto); border-radius: 16px; border-bottom: 4px solid var(--cab-borde); padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cab-izq { flex: 1 1 10em; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cab-titulo { font-size: var(--f17); font-weight: 700; letter-spacing: .03em; color: var(--cab-texto); }
+.cab-pill { display: inline-flex; align-items: center; background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde); border-radius: 999px; padding: 4px 10px; }
+.cab-motor .estado { min-width: 0; margin: 0; }
+.cab-motor .frenoslot { flex: 0 0 auto; margin-left: auto; }
+.cab-motor button.frenito > span { background: var(--tarjeta); color: var(--texto); border: 2px solid var(--cab-borde); }
+.cabeza.cajas .frenoslot { margin-left: auto; }
 .frenoslot:empty { display: none; }
-.estado p.bien { font-size: var(--f17); font-weight: 600; line-height: 1.3; margin: 0 2px; overflow-wrap: anywhere; }
-.estado p.bien.gris { color: var(--suave); font-weight: 400; }
-.estado p.bien .tick { color: var(--graf-gana); font-weight: 700; }   /* 01/12 14:00: «Programas ✔», el tick en verde */
+.estado p.bien { font-size: var(--f15); font-weight: 700; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+.estado p.bien.gris { color: var(--suave); font-weight: 600; }
+.estado p.bien .tick { color: var(--graf-gana); font-weight: 700; }
+.barra-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 8px 0 8px; }
+.tab-m { min-height: 56px; padding: 8px 6px; border: 2px solid var(--suave); border-radius: 12px; background: var(--tarjeta); color: var(--texto); font: inherit; font-size: var(--f15); font-weight: 700; cursor: pointer; text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
+.tab-m.t-hoy { border-top: 5px solid var(--tab-hoy); }
+.tab-m.t-vivo { border-top: 5px solid var(--tab-vivo); }
+.tab-m.t-mas { border-top: 5px solid var(--tab-mas); }
+.tab-m[aria-selected="true"] { color: var(--tab-texto); text-decoration: underline; text-underline-offset: 3px; }
+.tab-m.t-hoy[aria-selected="true"] { background: var(--tab-hoy); border-color: var(--tab-hoy); }
+.tab-m.t-vivo[aria-selected="true"] { background: var(--tab-vivo); border-color: var(--tab-vivo); }
+.tab-m.t-mas[aria-selected="true"] { background: var(--tab-mas); border-color: var(--tab-mas); }
+.tab-panel[hidden] { display: none; }
+.progreso-wrap { width: 100%; margin-top: 6px; }
+.progreso-pista { width: 100%; height: 10px; border-radius: 999px; background: var(--barra-fondo); border: 1px solid var(--borde); overflow: hidden; }
+.progreso-lleno { height: 100%; border-radius: 999px; }
+.progreso-lleno.gana { background: var(--graf-gana); }
+.progreso-lleno.ojo { background: var(--ambar); }
+.progreso-lleno.pierde { background: var(--graf-pierde); }
+.progreso-txt { font-size: var(--f15); color: var(--suave); margin-top: 4px; line-height: 1.3; }
+.progreso-pie { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: var(--f15); color: var(--suave); margin-top: 4px; line-height: 1.3; }
+.progreso-pie .ver-dia { color: var(--tab-hoy); font-weight: 700; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.2em), 1fr)); gap: 8px; padding: 8px 0 10px; border-top: 1px solid var(--borde); }
+.kpi-box { background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.kpi-inline { font-size: var(--f15); color: var(--suave); line-height: 1.25; overflow-wrap: anywhere; }
+.kpi-val-i { font-size: var(--f22); font-weight: 700; color: var(--texto); overflow-wrap: anywhere; }
+.kpi-val-i.gana { color: var(--verde); } .kpi-val-i.pierde { color: var(--rojo); }
+.kpi-sub { display: block; font-size: var(--f15); color: var(--suave); margin-top: 4px; line-height: 1.25; }
+button.kpi-btn { width: 100%; min-height: 56px; margin: 0; font: inherit; color: var(--texto); text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; -webkit-appearance: none; appearance: none; }
+button.kpi-btn .kpi-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; width: 100%; font-size: var(--f15); color: var(--suave); }
+.campana-chip { display: inline-flex; align-items: center; gap: 4px; font-size: var(--f15); font-weight: 700; color: var(--verde); background: var(--verde-fondo); border: 1px solid var(--verde); border-radius: 999px; padding: 2px 9px; margin: 0 0 8px; }
+.ajuste-sep { border-top: 1px solid var(--borde); margin-top: 12px; padding-top: 12px; }
+.badge-lug, .badge-est { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: var(--f15); font-weight: 700; border: 1px solid; line-height: 1.25; }
+.lug-pop { background: var(--lug-pop-bg); color: var(--lug-pop-fg); border-color: var(--lug-pop-fg); }
+.lug-hib { background: var(--lug-hib-bg); color: var(--lug-hib-fg); border-color: var(--lug-hib-fg); }
+.lug-hl { background: var(--lug-hl-bg); color: var(--lug-hl-fg); border-color: var(--lug-hl-fg); }
+.lug-ext { background: var(--lug-ext-bg); color: var(--lug-ext-fg); border-color: var(--lug-ext-fg); }
+.est-ok { background: var(--verde-fondo); color: var(--verde); border-color: var(--verde); }
+.est-pos { background: var(--ambar-fondo); color: var(--ambar); border-color: var(--ambar); }
+.est-err { background: var(--rojo-fondo); color: var(--rojo); border-color: var(--rojo); }
+ul.ops li.borde-pop { border-left: 5px solid var(--lug-pop-fg); }
+ul.ops li.borde-hib { border-left: 5px solid var(--lug-hib-fg); }
+ul.ops li.borde-hl { border-left: 5px solid var(--lug-hl-fg); }
+ul.ops li.borde-ext { border-left: 5px solid var(--lug-ext-fg); }
+.tarjeta.plata-gana { border-top: 5px solid var(--graf-gana); }
+.tarjeta.plata-pierde { border-top: 5px solid var(--graf-pierde); }
+.tarjeta.plata-cero { border-top: 5px solid var(--tab-hoy); }
+.mas-bloque { margin-bottom: 12px; }
+.mas-bloque h3 { font-size: var(--f17); margin: 0 0 8px; }
 .estado .luzdet:last-child { margin-bottom: 0; }
 .luzdet { border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; border: 2px solid; }
 .luzdet .tit { font-size: var(--f17); font-weight: 700; line-height: 1.25; }
@@ -76,7 +150,7 @@ h1 { font-size: var(--f15); font-weight: 600; color: var(--suave); margin: 4px 0
 .ahora p + p { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--borde); }
 .ahora b { font-weight: 700; }
 .gana { color: var(--verde); } .pierde { color: var(--rojo); }
-h2 { font-size: var(--f17); margin: 18px 0 8px; }
+h2 { font-size: var(--f17); margin: 12px 0 6px; }
 ul.ops { list-style: none; margin: 0; padding: 0; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; }
 ul.ops li { display: flex; justify-content: space-between; gap: 10px; padding: 11px 14px; border-top: 1px solid var(--borde); font-size: var(--f15); }
 ul.ops li:first-child { border-top: 0; }
@@ -86,7 +160,7 @@ ul.ops .res.abrio { font-weight: 400; color: var(--suave); }   /* 01/12 02:40: �
 ul.ops + button.otro { margin-top: 10px; }
 /* QUÉ HACE CADA MERCADO (28/11): un renglón corto por mercado, el de Extended incluido. Lo que tiene plata en juego (órdenes
    o una posición) va arriba y en tinta; lo que está en pausa, abajo y en gris. Lo largo, en «Ver más detalle». */
-ul.mercados li { flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: var(--f17); line-height: 1.35; }
+ul.mercados li { flex-wrap: wrap; align-items: baseline; padding: 9px 12px; gap: 4px 8px; font-size: var(--f17); line-height: 1.35; }
 ul.mercados .que { flex: 1 1 12em; color: var(--texto); min-width: 0; }   /* si no entra en un renglón, se parte adentro y «hasta…» queda arriba a la derecha */
 ul.mercados li.quieto .que { color: var(--suave); }
 ul.mercados .cuando { margin-left: auto; font-size: var(--f15); color: var(--suave); white-space: nowrap; }
@@ -172,7 +246,7 @@ button:active, a.bolsa:active { box-shadow: inset 0 0 0 5px rgba(127, 127, 127, 
 .chica { font-size: var(--f17); }   /* «chica» quedó de nombre: lo que lleva son frases, y van en 17 (regla de diseño 5, 26/11) */
 form.cuenta button { margin-top: 12px; width: 100%; min-height: 88px; font-size: var(--f22); font-weight: 700; border: 0; border-radius: 16px; background: var(--frenar); color: var(--frenar-texto); }
 /* El gráfico: columnas por día, arriba lo ganado y abajo lo perdido. Cada columna lleva su número escrito. */
-.graf { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 12px 8px 10px; margin-bottom: 14px; }
+.graf { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 10px 8px 8px; margin-bottom: 10px; }
 .graf .sub { font-size: var(--f17); color: var(--suave); margin: 0 6px 10px; }
 .cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
@@ -190,7 +264,7 @@ form.cuenta button { margin-top: 12px; width: 100%; min-height: 88px; font-size:
 button.col { -webkit-appearance: none; appearance: none; width: 100%; margin: 0; padding: 2px 0 4px; background: none; border: 2px solid transparent; border-radius: 10px; font: inherit; color: inherit; text-align: center; cursor: pointer; }
 button.col span { display: block; }
 button.col[aria-pressed="true"] { border-color: var(--texto); background: var(--gris-fondo); }
-.graf .toca { font-size: var(--f17); color: var(--suave); margin: 10px 6px 0; }
+.graf .toca { font-size: var(--f15); color: var(--suave); margin: 6px 6px 0; text-align: center; }
 .det { margin: 12px 4px 0; padding-top: 10px; border-top: 1px solid var(--borde); }
 .det h3 { font-size: var(--f17); margin: 0 2px 6px; }
 .det p { margin: 6px 2px 0; }
@@ -262,7 +336,7 @@ ul.mirado .ver.p { color: var(--prueba); }   /* «en prueba con plata»: violeta
 .nw { white-space: nowrap; }
 .plata .rot .chico { font-size: var(--f15); color: var(--suave); }
 .plata p.total { margin: 0; padding: 9px 0 10px; border-top: 1px solid var(--borde); font-size: var(--f17); line-height: 1.35; }
-.plata p.avisa { margin: 0 0 10px; font-size: var(--f17); line-height: 1.35; font-weight: 600; }
+.plata p.avisa { margin: 0 0 8px; font-size: var(--f15); line-height: 1.3; font-weight: 600; background: var(--info-fondo); color: var(--texto); border: 1px solid var(--info-borde); border-left: 4px solid var(--info-borde); border-radius: 8px; padding: 6px 10px; }
 /* 02/12 (AL DÍA): «Actualizado hace …», un renglón chico justo arriba de los números (un rótulo: 15, en el gris de siempre) */
 p.fresco { margin: -2px 2px 6px; font-size: var(--f15); line-height: 1.3; color: var(--suave); overflow-wrap: anywhere; }
 p.fresco:empty { display: none; }
@@ -309,13 +383,14 @@ ul.mirado .por { display: block; margin-top: 2px; }
 .pliegue-cuerpo .carapie { margin-top: 0; padding-top: 0; border-top: 0; }
 .carapie { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--borde); }
 .carapie p.fuerte { color: var(--texto); font-weight: 600; }
+.mas-bloque .sonido, .mas-bloque .carapie, .mas-bloque .sesion { margin-top: 0; padding-top: 0; border-top: 0; }
 /* Protegida y fuera de la pantalla: lo de adentro se tapa (por si el teléfono saca una foto para la lista de apps). */
 body.tapado main { visibility: hidden; }
 </style>
 </head>
 <body>
 <main>
-  <h1>EL MOTOR</h1>
+  <h1 class="oculto">EL MOTOR</h1>
   <div id="app"></div>
 </main>
 <script>
@@ -437,8 +512,27 @@ const control = el('div', { class: 'control' });
 // luces cuando todo andaba (qué opera desde el servidor y qué desde la PC) quedó en «Ver más detalle». El color nunca va solo:
 // cada caja lleva su signo y sus palabras.
 const estadoEl = el('div', { class: 'estado' });
-// 01/12: la cabeza junta el estado y el lugar de «Frenar todo» chico (lo llena pintarControl cuando está en reposo).
-const frenoSlot = el('div', { class: 'frenoslot' }), cabeza = el('div', { class: 'cabeza' }, estadoEl, frenoSlot);
+const cajasEstadoEl = el('div', { class: 'cajas-estado' });
+const frenoSlot = el('div', { class: 'frenoslot' });
+const cabMotor = el('div', { class: 'cab-motor' }, el('div', { class: 'cab-izq' }, el('div', { class: 'cab-titulo' }, 'EL MOTOR'), estadoEl), frenoSlot);
+const cabeza = el('div', { class: 'cabeza' }, cabMotor, cajasEstadoEl);
+let tabActiva = 'hoy';
+const tabHoyBtn = el('button', { class: 'tab-m t-hoy', type: 'button', 'data-tab': 'hoy', 'aria-selected': 'true' }, '📊 Hoy');
+const tabVivoBtn = el('button', { class: 'tab-m t-vivo', type: 'button', 'data-tab': 'vivo', 'aria-selected': 'false' }, '⚡ En vivo');
+const tabMasBtn = el('button', { class: 'tab-m t-mas', type: 'button', 'data-tab': 'mas', 'aria-selected': 'false' }, '⚙ Más');
+const barraTabs = el('nav', { class: 'barra-tabs', 'aria-label': 'Secciones de El motor' }, tabHoyBtn, tabVivoBtn, tabMasBtn);
+const panelHoy = el('div', { class: 'tab-panel', 'data-panel': 'hoy' });
+const panelVivo = el('div', { class: 'tab-panel', 'data-panel': 'vivo', hidden: '' });
+const panelMas = el('div', { class: 'tab-panel', 'data-panel': 'mas', hidden: '' });
+function irTab(cual) {
+  tabActiva = ['hoy', 'vivo', 'mas'].includes(cual) ? cual : 'hoy';
+  for (const [id, btn, pan] of [['hoy', tabHoyBtn, panelHoy], ['vivo', tabVivoBtn, panelVivo], ['mas', tabMasBtn, panelMas]]) {
+    const act = id === tabActiva;
+    btn.setAttribute('aria-selected', String(act));
+    if (act) pan.removeAttribute('hidden'); else pan.setAttribute('hidden', '');
+  }
+}
+for (const [id, btn] of [['hoy', tabHoyBtn], ['vivo', tabVivoBtn], ['mas', tabMasBtn]]) btn.addEventListener('click', () => irTab(id));
 const L = { motor: null, pc: null, claude: null };   // cada una: { tipo, corto, titulo, texto: [], atencion }
 const SIGNO = { ok: '✔', ojo: '!', alto: '✖', nada: '…' };
 const GRAVE = { alto: 0, ojo: 1, nada: 2, ok: 3 };
@@ -450,24 +544,21 @@ function problemas() {
   if (L.motor && (L.motor.tipo === 'alto' || L.motor.tipo === 'ojo' || L.motor.atencion)) ps.push(L.motor);
   if (L.pc && L.pc.tipo === 'alto') ps.push(L.pc);
   if (L.claude && L.claude.tipo === 'alto') ps.push(L.claude);
-  // 28/11: lo mismo para cada lugar (Extended, Hibachi, Reya…), salvo cuando ya no hay nada en juego: el guardián sale solo
-  // cuando el programa terminó y la cuenta quedó sin órdenes ni posición (eso no es una falla).
   for (const l of lugaresDe(N.dato)) if (N.fresco && l.x && !l.x.corre && !quietaDelTodo(l)) ps.push({ tipo: 'alto', titulo: `El guardián de ${l.n} no mira la cuenta desde ${cuandoEs(l.x.visto)}`, texto: [] });
   return ps.sort((a, b) => GRAVE[a.tipo] - GRAVE[b.tipo]);
 }
 function pintarEstado() {
   const ps = problemas(), canal = !!leerCanal(), m = L.motor;
-  cabeza.classList.toggle('cajas', ps.length > 0);   // con una caja de algo que falla, «Frenar todo» va debajo y a la izquierda, como antes
+  cabeza.classList.toggle('cajas', ps.length > 0);
   if (!ps.length) {
-    // 01/12 14:00 (ella: «programas y un tick verde, no más texto»): si todo anda, «Programas ✔» con el tick en verde, y nada
-    // más (antes: «✔ Los programas andan. No te toca nada.»). Mientras lee la cuenta o le pregunta a la PC, «Programas …» en
-    // gris. Lo que falla sigue en sus cajas, con qué pasa y qué hacer.
     const sabe = !!m && m.corto !== 'Leyendo' && !(canal && C.pc !== 'contesta');
-    estadoEl.replaceChildren(el('p', { class: 'bien' + (sabe ? '' : ' gris'), role: 'status', 'aria-label': sabe ? 'Programas: andan' : 'Programas: leyendo' }, 'Programas ', el('span', { class: sabe ? 'tick' : '' }, sabe ? '✔' : '…')));
+    estadoEl.replaceChildren(el('div', { class: 'cab-pill' }, el('p', { class: 'bien' + (sabe ? '' : ' gris'), role: 'status', 'aria-label': sabe ? 'Programas: andan' : 'Programas: leyendo' }, sabe ? 'Activo ' : 'Leyendo ', el('span', { class: sabe ? 'tick' : '' }, sabe ? '✔' : '…'))));
+    cajasEstadoEl.replaceChildren();
   } else {
+    estadoEl.replaceChildren();
     const cajas = ps.map((x) => el('div', { class: 'luzdet ' + x.tipo, role: 'status' }, el('div', { class: 'tit' }, SIGNO[x.tipo] + ' ' + x.titulo), ...(x.texto || []).map((t) => el('p', {}, t))));
     if (nadaAhora) cajas[cajas.length - 1].append(el('p', {}, 'No te toca nada.'));
-    estadoEl.replaceChildren(...cajas);
+    cajasEstadoEl.replaceChildren(...cajas);
   }
   pintarMas();
 }
@@ -756,10 +847,11 @@ function tarjetaMirado(n) {
 // de diseño 4). «titulo» es el nombre del tema (lo usan las pruebas); «frase», lo que va después del verbo; «resumen», una
 // línea chica debajo mientras está cerrado; «adentro», sin marco propio (va dentro de una tarjeta).
 const abiertos = new Set(), pliegueToque = new Map();
-function pliegue(clave, titulo, frase, cuerpo, { resumen = '', adentro = false, clase = '' } = {}) {
+function pliegue(clave, titulo, frase, cuerpo, { resumen = '', adentro = false, clase = '', label = '' } = {}) {
   const abierto = abiertos.has(clave);
+  const textoBtn = label ? (abierto ? 'Cerrar ' + label : label) : ((abierto ? 'Cerrar ' : 'Ver ') + frase);
   const b = el('button', { class: 'pliegue' + (adentro ? ' adentro' : '') + (clase ? ' ' + clase : ''), type: 'button', 'aria-expanded': String(abierto), 'data-p': clave, 'data-t': titulo },
-    el('span', { class: 'pal' }, (abierto ? 'Cerrar ' : 'Ver ') + frase, ...(resumen && !abierto ? [el('span', { class: 'resumen' }, resumen)] : [])), el('span', { class: 'flecha', 'aria-hidden': 'true' }, abierto ? '▴' : '▾'));
+    el('span', { class: 'pal' }, textoBtn, ...(resumen && !abierto ? [el('span', { class: 'resumen' }, resumen)] : [])), el('span', { class: 'flecha', 'aria-hidden': 'true' }, abierto ? '▴' : '▾'));
   b.addEventListener('click', () => {
     if (Date.now() - (pliegueToque.get(clave) || 0) < 700) return;
     pliegueToque.set(clave, Date.now());
@@ -944,7 +1036,7 @@ function cuentas() {
     if (porCaja != null) enViaje = porCaja - total;
     avisos.length = 0;   // lo de la base de las 00:00, los lugares sin dato y los precios cambian la caja, no estos números
     if (!N.fresco && N.recibido) avisos.push(`Lo de los otros lugares es de ${cuandoEs(N.recibido)}: ${C.pc === 'callada' ? NADIE : 'le estoy preguntando ' + aQuien(C.nube)}.`.replace('de el ', 'del '));
-    if (Math.abs(enViaje) > 3) avisos.push(enViaje > 0 ? `Entró plata o está viajando entre lugares: ${usd(enViaje)} que no son ganancia. No se cuentan hasta que se anoten.` : `Falta plata en las cuentas que se leen: ${usd(enViaje)} (plata viajando entre lugares, o que salió y no se anotó). No es pérdida: no se cuenta.`);
+    if (Math.abs(enViaje) > 3) avisos.push(enViaje > 0 ? `ℹ ${usd(enViaje)} en viaje (no es ganancia)` : `ℹ ${usd(enViaje)} en viaje (no es pérdida)`);
   }
   // «Quedan»: lo que falta para el tope total, todos los lugares sumados. El tope de hoy de Hyperliquid: el del día, salvo que
   // lo que queda del tope total sea menos.
@@ -956,21 +1048,47 @@ const monto = (x) => [el('span', { class: 'nw' }, usd(x).replace(' USD', '')), '
 function bloquePlata() {
   if (!plataHL) return null;
   const k = cuentas(), d = plataHL.dolar, nLugares = 1 + k.conX.length + (k.caja && Array.isArray(k.caja.o) ? k.caja.o.length : k.anotada.length);
-  // 01/12 08:30 (ella: «Al tocar el número de hoy quiero que se abra un gráfico…»): el renglón «Hoy» entero es el botón; abierto,
-  // debajo va «Cómo fue el día» (panelDia).
-  const abiertoHoy = abiertos.has('hoy');
+  const abiertoHoy = abiertos.has('hoy'), abiertoPlata = abiertos.has('plata');
+  let progHoy = null;
+  if (k.hoy != null) {
+    const pct = k.hoy >= 0 ? Math.min(100, Math.max(0, Math.round((k.hoy / OBJETIVO_DIA) * 100))) : Math.min(100, Math.max(0, Math.round((-k.hoy / TOPE_DIA) * 100)));
+    const cls = k.hoy >= 0 ? 'gana' : 'pierde';
+    const metaTxt = k.hoy >= OBJETIVO_DIA ? `Meta +${OBJETIVO_DIA} ✔` : k.hoy >= 0 ? `Meta +${OBJETIVO_DIA} USD` : `Tope −${TOPE_DIA} USD`;
+    progHoy = el('div', { class: 'progreso-wrap' },
+      el('div', { class: 'progreso-pista', 'aria-hidden': 'true' }, el('div', { class: 'progreso-lleno ' + cls, style: `width:${pct}%` })),
+      el('div', { class: 'progreso-pie' }, el('span', {}, metaTxt), el('span', { class: 'ver-dia' }, abiertoHoy ? 'Cerrar ▴' : 'Ver el día ▾')));
+  }
   const filaHoy = el('button', { class: 'fila hoy', type: 'button', 'aria-expanded': String(abiertoHoy), 'data-p': 'hoy' },
-    el('span', { class: 'rot' }, 'Hoy ', el('span', { class: 'chico' }, `· objetivo +${OBJETIVO_DIA}`)), k.hoy == null ? el('span', { class: 'val' }, '—') : el('span', { class: 'val ' + clase(k.hoy) }, ...monto(k.hoy)),
-    el('span', { class: 'ver' }, (abiertoHoy ? 'Cerrar cómo fue el día ' : 'Ver cómo fue el día ') + (abiertoHoy ? '▴' : '▾')));
+    el('span', { class: 'rot' }, 'Hoy'),
+    k.hoy == null ? el('span', { class: 'val' }, '—') : el('span', { class: 'val ' + clase(k.hoy) }, ...monto(k.hoy)),
+    ...(progHoy ? [progHoy] : [el('span', { class: 'ver' }, abiertoHoy ? 'Cerrar ▴' : 'Ver el día ▾')]));
   filaHoy.addEventListener('click', tocarHoy);
   let panel = null; if (abiertoHoy) { try { panel = panelDia(k); } catch { panel = el('div', { class: 'diahoy' }, el('p', { class: 'chica' }, 'No pude armar cómo fue el día.')); } }
-  return el('section', { class: 'tarjeta plata', 'aria-label': 'La plata' },
+  const pctMargen = Math.min(100, Math.max(0, Math.round((k.quedan / TOPE_TOTAL) * 100)));
+  const cajaTotal = el('div', { class: 'kpi-box' },
+    el('div', { class: 'kpi-inline' }, 'En total: ', el('b', { class: 'kpi-val-i ' + clase(k.total) }, usd(k.total))),
+    el('div', { class: 'progreso-wrap' },
+      el('div', { class: 'progreso-pista', 'aria-hidden': 'true' }, el('div', { class: 'progreso-lleno ' + (pctMargen > 40 ? 'gana' : 'ojo'), style: `width:${pctMargen}%` }))),
+    el('span', { class: 'kpi-sub' }, `Tope −${TOPE_TOTAL} · quedan ${dos(k.quedan)}`));
+  const btnPlata = el('button', { class: 'kpi-box kpi-btn', type: 'button', 'aria-expanded': String(abiertoPlata), 'data-p': 'plata' },
+    el('span', { class: 'kpi-head' }, el('span', {}, 'Plata'), el('span', { 'aria-hidden': 'true' }, abiertoPlata ? '▴' : '▾')),
+    el('b', { class: 'kpi-val-i' }, k.hay != null ? plano(k.hay) : plano(plataHL.vale)),
+    el('span', { class: 'kpi-sub' }, `${nLugares} ${nLugares === 1 ? 'lugar' : 'lugares'}`));
+  btnPlata.addEventListener('click', () => {
+    if (Date.now() - (pliegueToque.get('plata') || 0) < 700) return;
+    pliegueToque.set('plata', Date.now());
+    if (abiertos.has('plata')) abiertos.delete('plata'); else abiertos.add('plata');
+    pintarNovedades();
+    const x = document.querySelector('[data-p="plata"]'); if (x) { try { x.focus({ preventScroll: true }); } catch { /* */ } }
+  });
+  const grid = el('div', { class: 'kpi-grid' }, cajaTotal, btnPlata);
+  const cuerpoPlata = abiertoPlata ? el('div', { class: 'pliegue-cuerpo' }, listaPlata(k)) : null;
+  const bordeCard = k.hoy == null ? 'plata-cero' : k.hoy > 0.005 ? 'plata-gana' : k.hoy < -0.005 ? 'plata-pierde' : 'plata-cero';
+  return el('section', { class: 'tarjeta plata ' + bordeCard, 'aria-label': 'La plata' },
     filaHoy, ...(panel ? [panel] : []),
-    el('p', { class: 'total' }, 'En total: ', el('b', { class: 'nw ' + clase(k.total) }, usd(k.total)), ` · quedan ${dos(k.quedan)} antes del tope de −${TOPE_TOTAL}`),
-    ...k.avisos.map((t) => el('p', { class: 'avisa' }, t)),
-    ...(d && d.nivel > 0 ? [el('div', { class: 'nota fuerte suelta' }, `🔔 Lo que ganan hoy los programas llegó a +${d.nivel} USD a las ${hora(d.cuando)}`)] : []),   // la campanita, escrita (el sonido nunca es la única señal); 02/12: de todos los lugares
-    ...pliegue('plata', 'La plata por lugar', 'la plata por lugar', () => [listaPlata(k)], { adentro: true, resumen: k.hay != null ? `${plano(k.hay)} en ${nLugares} lugares` : '' }),
-  );
+    grid, ...(cuerpoPlata ? [cuerpoPlata] : []),
+    ...(d && d.nivel > 0 ? [el('div', { class: 'campana-chip' }, `🔔 +${d.nivel} USD · ${hora(d.cuando)}`)] : []),
+    ...k.avisos.map((t) => el('p', { class: 'avisa' }, t)));
 }
 // «Ver la plata por lugar»: lo que vale hoy cada lugar, lo que hay en total, lo que entró de afuera y la diferencia.
 function listaPlata(k) {
@@ -1226,8 +1344,23 @@ function cuandoCorto(t) {   // «15:59», «ayer 15:59», «mañana 10:45», «e
   const d = diaDe(t), ahora = Date.now();
   return (d === diaDe(ahora) ? '' : d === diaDe(ahora - 86400e3) ? 'ayer ' : d === diaDe(ahora + 86400e3) ? 'mañana ' : `el ${+d.slice(8)}/${+d.slice(5, 7)} `) + hora(t);
 }
-const QUIETO_CORTO = { frenado: 'frenado', 'tope-total': 'paró: tocó su tope total', 'tope-dia': 'paró por hoy: tocó su tope', pausa: 'en pausa por el freno', 'sin-tamano': 'en pausa', vueltas: 'hizo todas sus vueltas: termina', ciego: 'quieto: no puede leer la cuenta', quieto: 'quieto' };
+const claseLugar = (lugar) => (/popdex/i.test(lugar) ? 'pop' : /hibachi/i.test(lugar) ? 'hib' : /hyperliquid/i.test(lugar) ? 'hl' : 'ext');
+function nombreCortoMercado(m) {
+  const s = String(m || '').trim();
+  const truncado = /\.{3}|…$/.test(s);
+  const xs = s.replace(/\.{3}|…$/, '').trim().split(/\s+/).filter(Boolean);
+  if (xs.length >= 3 && xs.slice(0, -1).every((x) => /^[A-Z0-9]{2,10}$/.test(x))) {
+    return `${xs.length}${truncado ? '+' : ''} mercados`;
+  }
+  return s;
+}
+function estadoBadgeCls(que) {
+  if (/✖|frenad/i.test(que)) return 'est-err';
+  if (/abierta|posici|saliendo/i.test(que)) return 'est-pos';
+  return 'est-ok';
+}
 // Por qué terminó solo un programa de otro lugar (lo último que dijo antes de terminar). Si lo frenó su guardián, se dice eso.
+const QUIETO_CORTO = { frenado: 'frenado', 'tope-total': 'paró: tocó su tope total', 'tope-dia': 'paró por hoy: tocó su tope', pausa: 'en pausa por el freno', 'sin-tamano': 'en pausa', vueltas: 'hizo todas sus vueltas: termina', ciego: 'quieto: no puede leer la cuenta', quieto: 'quieto' };
 const PORQUE_FIN = { frenado: 'frenado', 'tope-total': 'tocó su tope total', 'tope-dia': 'tocó su tope del día', 'sin-tamano': 'estaba en pausa', pausa: 'estaba en pausa por el freno', vueltas: 'hizo todas sus vueltas', ciego: 'no podía leer la cuenta' };
 // 01/12: las operaciones de HOY en Hyperliquid, por mercado (las arma pintar() con lo recién leído): { n, g, ult }
 let opsHoyHL = new Map();
@@ -1243,12 +1376,12 @@ function pintarMercados() {
     for (const [m, x] of porM) {
       const ent = x.os.filter((o) => !o.isTrigger && !o.reduceOnly), sale = x.os.some((o) => !o.isTrigger && o.reduceOnly), p = progs.find((q) => nombre(q.m) === m);
       let que, activo = true, cuando = '';
-      if (x.pos) que = `con posición: ${+x.pos.szi > 0 ? 'compró' : 'vendió'} ${plano(Math.abs(+x.pos.positionValue))}, va ${usd(+x.pos.unrealizedPnl)}` + (sale ? '; está saliendo' : '');
-      else if (sale) que = 'está saliendo de una posición';
-      else if (ent.length) que = 'esperando para entrar';
+      if (x.pos) que = `Abierta · ${usd(+x.pos.unrealizedPnl)}` + (sale ? ' · saliendo' : '');
+      else if (sale) que = 'Saliendo';
+      else if (ent.length) que = 'Activa';
       else { activo = false; que = p && !p.usd ? 'en pausa' : p && p.espera === 'papel' ? 'en pausa: su papel pierde' : 'sin órdenes por ahora'; }
       if (p && p.parar) que += ' · frenado';
-      if (p && p.vence && (activo ? p.usd : !p.usd)) cuando = 'hasta ' + hastaCorto(p.vence);
+      if (p && p.vence && (activo ? p.usd : !p.usd)) cuando = hastaCorto(p.vence);
       // 01/12: debajo, sus números: de cuánto son las órdenes, cuántas operaciones lleva hoy y la hora de la última, cuánto va hoy
       const h = opsHoyHL.get(m), mas = [], deCuanto = p && p.usd ? p.usd : ent.length ? Math.round(Math.max(...ent.map((o) => +o.limitPx * +o.sz))) : 0;
       if (deCuanto) mas.push(`órdenes de ${cifra(deCuanto)} USD`);
@@ -1274,11 +1407,11 @@ function pintarMercados() {
         if (abierto && !posDicha) { que += ' · ✖ quedó ' + abierto; activo = posDicha = true; alerta = `✖ ${l.n}: quedó ${abierto}`; }   // lo que sigue abierto sin su programa: en juego
         else if (fin && x && !abierto) que += '; la cuenta quedó en cero';
       }
-      else if (o.quieto) { que = (o.quieto === 'frenado' && x && x.limp > 0 ? 'frenado por el guardián' : QUIETO_CORTO[o.quieto] || QUIETO_CORTO.quieto); if (o.quieto === 'pausa' && o.hasta) cuando = 'hasta ' + o.hasta; }
-      else if (x && x.pos && !posDicha) { que = 'con una posición abierta'; activo = posDicha = true; }
-      else if (o.usd > 0) { que = o.puestas > 0 ? 'esperando para entrar' : 'operando, sin órdenes ahora'; activo = true; if (o.vence > Date.now()) cuando = 'hasta ' + cuandoCorto(o.vence); }
+      else if (o.quieto) { que = (o.quieto === 'frenado' && x && x.limp > 0 ? 'frenado por el guardián' : QUIETO_CORTO[o.quieto] || QUIETO_CORTO.quieto); if (o.quieto === 'pausa' && o.hasta) cuando = o.hasta; }
+      else if (x && x.pos && !posDicha) { que = 'Abierta'; activo = posDicha = true; }
+      else if (o.usd > 0) { que = 'Activa'; activo = true; if (o.vence > Date.now()) cuando = cuandoCorto(o.vence); }
       else que = 'en pausa';
-      if (!N.fresco && N.recibido) cuando = 'dato de ' + cuandoCorto(N.recibido);
+      if (!N.fresco && N.recibido) cuando = cuandoCorto(N.recibido);
       // 01/12: debajo, sus números. Lo de la cuenta (operaciones de hoy y cuánto lleva) va una vez por lugar, en su primer renglón.
       const mas = [];
       if (activo) {
@@ -1293,35 +1426,33 @@ function pintarMercados() {
       // por mercado. Lo que se sabe de cada uno es que su programa opera (las órdenes puestas y la posición son de la cuenta
       // entera, no de cada mercado): «operando», o lo que diga el programa si está quieto.
       const ms = activo && !alerta ? mercadosDe(o.m) : [];
-      if (ms.length > 1) for (const m1 of ms) filas.push({ m: m1 + ' (' + l.n + ')', lugar: l.n, mercado: m1, alerta, que: o.corre && !o.quieto ? 'operando' : que, cuando, activo, mas: mas.join(' · ') });
-      else filas.push({ m: String(o.m) + ' (' + l.n + ')', lugar: l.n, mercado: String(o.m), alerta, que, cuando, activo, mas: mas.join(' · ') });
+      if (ms.length > 1) for (const m1 of ms) filas.push({ m: m1 + ' (' + l.n + ')', lugar: l.n, mercado: m1, alerta, que: o.corre && !o.quieto ? 'Activa' : que, cuando, activo, mas: mas.join(' · ') });
+      else filas.push({ m: String(o.m) + ' (' + l.n + ')', lugar: l.n, mercado: nombreCortoMercado(o.m), alerta, que, cuando, activo, mas: mas.join(' · ') });
     }
   }
-  // 01/12 13:30 · «ACTIVIDADES AHORA» (ella, 13:13: «luego actividades ahora: lista de las 5 actividades que corren y
-  // desplegable para más»). Antes («Qué está haciendo», 01/12 02:00): la sección entera era un desplegable cerrado, con un
-  // resumen; abierta, un renglón por cosa que opera con sus números debajo. Ahora, a la vista: las primeras 5 que corren, UN
-  // renglón cada una («KR200 · PopDEX · esperando para entrar», con el «hasta…» a la derecha); lo que quedó abierto sin su
-  // programa (✖) va primero. Debajo, en desplegables: «Ver las otras N que corren» y «Ver los N apagados o en pausa». Los
-  // números de cada una (de cuánto son sus órdenes, cuántas operaciones lleva, cuánto lleva) siguen en «Más detalle» (cada
-  // lugar con su tarjeta y «Cada mercado, con todo») y en «Hoy → Ver cómo fue el día».
-  if (!filas.length && !dato) { mercadosEl.replaceChildren(); return; }   // todavía no se leyó nada
+  if (!filas.length && !dato) { mercadosEl.replaceChildren(); tabVivoBtn.textContent = '⚡ En vivo'; return; }
   const ACT_VER = 5;
   const activos = filas.filter((f) => f.activo).sort((a, b) => (b.alerta ? 1 : 0) - (a.alerta ? 1 : 0) || (a.lugar === 'Hyperliquid') - (b.lugar === 'Hyperliquid'));
   const quietos = filas.filter((f) => !f.activo);
-  // data-m y data-q: el nombre corto y lo que hace, para las pruebas (motor/celu/prueba/probar.mjs: «OAI · esperando para entrar hasta 10:45»)
-  const renglon = (f) => el('li', { class: 'activo', 'data-m': f.m, 'data-q': f.que + (f.cuando ? ' ' + f.cuando : '') }, el('span', { class: 'que' }, el('b', {}, f.mercado), ` · ${f.lugar} · ${f.que}`), ...(f.cuando ? [el('span', { class: 'cuando' }, f.cuando)] : []));
+  tabVivoBtn.textContent = activos.length ? `⚡ En vivo (${activos.length})` : '⚡ En vivo';
+  const renglon = (f) => {
+    const cl = claseLugar(f.lugar);
+    return el('li', { class: 'activo borde-' + cl, 'data-m': f.m, 'data-q': f.que + (f.cuando ? ' ' + f.cuando : '') },
+      el('span', { class: 'que' }, el('span', { class: 'badge-lug lug-' + cl }, f.lugar), ' ', el('b', {}, f.mercado), ' ', el('span', { class: 'badge-est ' + estadoBadgeCls(f.que) }, f.que)),
+      ...(f.cuando ? [el('span', { class: 'cuando' }, f.cuando)] : []));
+  };
   const lista = el('ul', { class: 'ops mercados' }, ...activos.slice(0, ACT_VER).map(renglon));
   if (!activos.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, 'Ahora no hay nada operando.')));
   const masAct = [];
   if (activos.length > ACT_VER) {
     const otros = activos.slice(ACT_VER);
-    masAct.push(...pliegue('actmas', 'Las otras que corren', otros.length === 1 ? 'la otra que corre' : `las otras ${otros.length} que corren`, () => [el('ul', { class: 'ops mercados' }, ...otros.map(renglon))]));
+    masAct.push(...pliegue('actmas', 'Las otras que corren', otros.length === 1 ? 'la otra que corre' : `las otras ${otros.length} que corren`, () => [el('ul', { class: 'ops mercados' }, ...otros.map(renglon))], { label: `+${otros.length} más operando` }));
   }
   if (quietos.length) {
-    const cuales = () => [el('ul', { class: 'apagados' }, ...quietos.map((f) => el('li', {}, el('b', {}, f.m), ' · ' + f.que + (f.cuando ? ' ' + f.cuando : ''))))];
-    masAct.push(...pliegue('apagados', 'Apagados o en pausa', quietos.length === 1 ? 'el que está apagado o en pausa' : `los ${quietos.length} apagados o en pausa`, cuales));
+    const cuales = () => [el('ul', { class: 'apagados' }, ...quietos.map((f) => el('li', {}, el('span', { class: 'badge-lug lug-' + claseLugar(f.lugar) }, f.lugar), ' ', el('b', {}, f.mercado), ' · ' + f.que + (f.cuando ? ' ' + f.cuando : ''))))];
+    masAct.push(...pliegue('apagados', 'Apagados o en pausa', quietos.length === 1 ? 'el que está apagado o en pausa' : `los ${quietos.length} apagados o en pausa`, cuales, { label: `En pausa (${quietos.length})` }));
   }
-  mercadosEl.replaceChildren(el('h2', {}, 'Actividades ahora'), lista, ...(masAct.length ? [el('div', { class: 'pliegues actmas' }, ...masAct)] : []));
+  mercadosEl.replaceChildren(el('h2', {}, 'Operando ahora'), lista, ...(masAct.length ? [el('div', { class: 'pliegues actmas' }, ...masAct)] : []));
 }
 
 // ---------- «VER MÁS DETALLE» (28/11/2026) ----------
@@ -1337,34 +1468,31 @@ function pintarMercados() {
 const mas = el('section', { class: 'masdet', 'aria-label': 'Más detalle' });
 let primerDiaMem = null;
 function pintarMas() {
+  pintarSesion();
   const out = [], viejo = deCuando();
-  if (plataHL) { const k = cuentas(); out.push(...pliegue('numeros', 'Los topes y las comisiones', 'los topes y las comisiones', () => [tarjetaNumeros(k)])); }
-  // 01/12 02:40 (la sesión principal: «"Más detalle" tiene 13 desplegables: demasiados») A LA VISTA, CUATRO: los topes y las
-  // comisiones; cada lugar (adentro: Hyperliquid con cada mercado, cada otro lugar con plata, lo que está en prueba sin plata y
-  // lo que se fue mirando); cómo funciona (adentro: el motor, la PC y Claude); y los ajustes (adentro: el sonido y «Proteger con
-  // tu cara»). Nada se borró: lo de antes está igual, un toque más adentro (regla «antes de sacar algo, se mira si sirve»).
   const grupo = (xs) => el('div', { class: 'pliegues grupo' }, ...xs);
+  const ajustes = [];
+  if (ultimoDato) ajustes.push(sonido);
+  if (caraPie.childElementCount) ajustes.push(ajustes.length ? el('div', { class: 'ajuste-sep' }, caraPie) : caraPie);
+  if (sesionEl.childElementCount) ajustes.push(ajustes.length ? el('div', { class: 'ajuste-sep' }, sesionEl) : sesionEl);
+  if (ajustes.length) out.push(el('div', { class: 'tarjeta mas-bloque' }, el('h3', {}, '⚙ Ajustes'), ...ajustes));
+  const pliegues = [];
+  if (plataHL) { const k = cuentas(); pliegues.push(...pliegue('numeros', 'Topes y comisiones', 'los topes y las comisiones', () => [tarjetaNumeros(k)], { label: 'Topes y comisiones' })); }
   const cada = ultimoDato ? queHace(ultimoDato.ordenes) : null, ls = lugaresDe(N.dato);
   const deLugares = [...(cada ? pliegue('cada', 'Cada mercado, con todo', 'cada mercado de Hyperliquid, con todo', () => [cada]) : []), ...plieguesNuevos(N.dato)];
-  if (deLugares.length) out.push(...pliegue('lugares', 'Cada lugar', 'cada lugar', () => [grupo(deLugares)], { resumen: conY(['Hyperliquid', ...ls.map((l) => l.n)]) }));
+  if (deLugares.length) pliegues.push(...pliegue('lugares', 'Cada lugar', 'detalle de cada lugar', () => [grupo(deLugares)], { label: 'Plataformas', resumen: conY(['Hyperliquid', ...ls.map((l) => l.n)]) }));
   const partes = [L.motor, L.pc, L.claude].filter((x) => x && x.titulo);
   const como = [`Topes: −${TOPE_DIA} USD por día y −${TOPE_TOTAL} en total. Si los toca, para solo.`, 'El día va de 0 a 24 h de Buenos Aires. La ganancia de cada operación ya tiene la comisión descontada.'];
+  if (grafMotor && grafMotor.nota) como.push(grafMotor.nota);
   como.push(grafMotor ? 'El gráfico «Ganancia por día» es de todo el motor. Hoy es el mismo número de arriba (lo que valen hoy todas las cuentas). Los días de antes, mientras no haya un total anotado de ese día, cuentan lo cerrado en Hyperliquid y en los otros lugares que tienen sus operaciones anotadas.'
     : 'El gráfico «Ganancia por día» cuenta sólo Hyperliquid, en USD y ya sin la comisión' + (primerDiaMem ? `, desde el ${+primerDiaMem.slice(8)}/${+primerDiaMem.slice(5, 7)}` : '') + '. «Hoy» y «En total» cuentan todos los lugares.');
   como.push('Tocando «Hoy» se abre cómo fue el día: la línea de 00:00 a ahora (la misma cuenta de «Hoy»), el mercado que más causó cada subida o bajada grande y cuánto lleva cada mercado. Cada mercado se cuenta por sus operaciones: lo cobrado menos lo pagado, más lo que tiene al precio del momento, menos la comisión.');
-  como.push('«Lo que está haciendo» muestra las últimas operaciones que cerraron algo, de todos los lugares, y cuánto dejó cada una (precio promedio, menos la comisión). Las que sólo abren no van: todavía no dejaron nada. «Actividades ahora» muestra qué corre en este momento.');
+  como.push('«Operando ahora» muestra qué corre en este momento por plataforma, y «Últimas cerradas» cuánto dejó cada operación que ya cerró.');
   como.push('La página se actualiza sola: Hyperliquid una vez por minuto y los otros lugares cada 3 minutos mientras la mirás (y al volver a ella, en el momento). Si se publica otra versión, se recarga sola.' + (ultimoBien ? ` Actualizado a las ${hora(ultimoBien)}.` : ''));
   if (CARA.puede !== false) como.push('Tu cara: ' + CARA_HONESTO + ' Con la sesión iniciada no la pide: quien tenga tu celu desbloqueado entra.');
-  out.push(...pliegue('como', 'Cómo funciona', 'cómo funciona', () => [el('div', { class: 'tarjeta nov' }, ...como.map((t) => el('p', {}, t))),
-    ...(partes.length ? [grupo(pliegue('partes', 'El motor, la PC y Claude', 'el motor, la PC y Claude', () => [el('div', { class: 'tarjeta nov partes' }, ...partes.map((x) => el('p', {}, el('b', {}, punto(x.titulo)), ...(x.texto || []).map((t) => ' ' + t))))]))] : [])]));
-  const ajustes = [...(ultimoDato ? pliegue('sonido', 'El sonido', 'el sonido', () => [sonido], { resumen: sonidoQuiere && sonidoListo() ? 'prendido' : 'apagado' }) : []),
-    ...(caraPie.childElementCount ? pliegue('cara', 'Proteger con tu cara', '«Proteger con tu cara»', () => [caraPie], { resumen: CARA.llave ? '🔒 protegida' : '' }) : [])];
-  const dichoAjustes = [ultimoDato ? 'sonido ' + (sonidoQuiere && sonidoListo() ? 'prendido' : 'apagado') : '', caraPie.childElementCount ? (CARA.llave ? '🔒 con tu cara' : 'sin tu cara') : ''].filter(Boolean).join(' · ');
-  if (ajustes.length) out.push(...pliegue('ajustes', 'Los ajustes', 'los ajustes', () => [grupo(ajustes)], { resumen: dichoAjustes }));
-  // 01/12 13:30 (ella: «está muy complicado»): «Más detalle» entero es UN renglón al final, cerrado al abrir; adentro, los
-  // cuatro de antes (nada se borró).
-  mas.replaceChildren(...pliegue('masdet', 'Más detalle', 'más detalle', () => [...(viejo ? [el('p', { class: 'viejo' }, viejo)] : []), el('div', { class: 'pliegues' }, ...out)], { resumen: 'los topes, cada lugar, cómo funciona y los ajustes' }));
-  pintarSesion();
+  pliegues.push(...pliegue('como', 'Cómo funciona', 'cómo funciona y estado técnico', () => [el('div', { class: 'tarjeta nov' }, ...como.map((t) => el('p', {}, t))),
+    ...(partes.length ? [el('div', { class: 'tarjeta nov partes', style: 'margin-top:8px' }, ...partes.map((x) => el('p', {}, el('b', {}, punto(x.titulo)), ...(x.texto || []).map((t) => ' ' + t))))] : [])], { label: 'Ayuda y estado' }));
+  mas.replaceChildren(...(viejo ? [el('p', { class: 'viejo' }, viejo)] : []), ...out, el('div', { class: 'pliegues' }, ...pliegues));
 }
 // «FRENAR TODO» NO SE PIERDE POR LO QUE SE SUMA ARRIBA (lo de siempre no se rompe). Con la letra del teléfono muy grande,
 // o en un teléfono chico, «Te toca» empujaría «Frenar todo» fuera de la primera pantalla: ahí va justo debajo de él. Se mide
@@ -1417,14 +1545,14 @@ async function despertarSonido() {
 const sonido = el('div', { class: 'sonido' });
 function pintarSonido() {
   const prendido = sonidoQuiere && sonidoListo();
-  const b = el('button', { class: 'otro', type: 'button' }, prendido ? '🔕 Apagar el sonido' : '🔔 Activar el sonido');
+  const b = el('button', { class: 'otro', type: 'button' }, prendido ? '🔕 Apagar sonido' : '🔔 Activar sonido');
   b.addEventListener('click', async () => {
     if (sonidoQuiere && sonidoListo()) { sonidoQuiere = false; sonidoPendiente = false; try { localStorage.setItem('sonido', 'no'); } catch {} pintarSonido(); return; }
     sonidoQuiere = true; try { localStorage.setItem('sonido', 'si'); } catch {}
     if (await despertarSonido()) sonar();   // al activarlo se escucha cómo suena
   });
   // 02/12: la campanita cuenta lo ganado hoy operando en TODOS los lugares (antes, sólo lo cerrado en Hyperliquid). Lo dice acá.
-  sonido.replaceChildren(b, el('p', { class: 'chica' }, 'Suena una campanita cada vez que lo que ganan hoy los programas, en todos los lugares juntos, sube un dólar más. No suena por plata que entra ni por plata que se mueve entre lugares.'));
+  sonido.replaceChildren(b, el('p', { class: 'chica' }, 'Campanita cada +1 USD ganado hoy.'));
   pintarMas();   // el renglón del desplegable dice si está prendido
 }
 // Cualquier toque fuera de los botones de frenar despierta el sonido (el navegador lo pide) y hace sonar lo que quedó pendiente.
@@ -1719,7 +1847,7 @@ function grafico(dias, hoy, abiertaHoy, cuenta) {
   const ver = todos.slice(-cuantos);
   if (diaElegido && !ver.some((x) => x.d === diaElegido)) diaElegido = null;
   const arriba = Math.max(0, ...ver.map((x) => x.g)), abajo = Math.max(0, ...ver.map((x) => -x.g));
-  const ALTO = 84, porUsd = arriba + abajo > 0 ? ALTO / (arriba + abajo) : 0, altoNum = Math.ceil(15 * U * 1.35);   // 01/12: compacto (era 132)
+  const ALTO = 74, porUsd = arriba + abajo > 0 ? ALTO / (arriba + abajo) : 0, altoNum = Math.ceil(15 * U * 1.35);   // 03/12: compacto en primera pantalla
   const altoMas = Math.round(arriba * porUsd) + altoNum, altoMenos = abajo > 0 ? Math.round(abajo * porUsd) + altoNum : 0;
   const cols = el('div', { class: 'cols' });
   for (const x of ver) {
@@ -1737,9 +1865,10 @@ function grafico(dias, hoy, abiertaHoy, cuenta) {
   caja.append(cols);   // 01/12: «En USD, ya sin la comisión» pasó a «Ver cómo funciona» (el título ya dice que es Hyperliquid)
   // (01/12 02:40) la línea que dice qué cuenta cada barra, si no todas son de todo el motor
   grafMotor = k ? { nota: notaDelGrafico(ver, hoy, cajaPC, delPC) } : null;
-  if (grafMotor && grafMotor.nota) caja.append(el('p', { class: 'sub nota' }, grafMotor.nota));
+  const deHoyGraf = ver.find((x) => x.d === hoy);
+  if (grafMotor && grafMotor.nota && deHoyGraf && deHoyGraf.tipo === 'hl') caja.append(el('p', { class: 'sub nota' }, grafMotor.nota));
   const elegida = ver.find((x) => x.d === diaElegido);
-  caja.append(elegida ? panelDetalle(cuenta, elegida, hoy, abiertaHoy) : el('p', { class: 'toca' }, '👆 Tocá un día para ver su detalle.'));
+  caja.append(elegida ? panelDetalle(cuenta, elegida, hoy, abiertaHoy) : el('p', { class: 'toca' }, 'Tocá un día'));
   return caja;
 }
 function notaDelGrafico(ver, hoy, cajaPC, delPC) {
@@ -1878,7 +2007,10 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // día (el histórico; es de Hyperliquid y lo dice su título), qué está haciendo, las últimas operaciones y «Más detalle»
   // (los desplegables: ahí están también el sonido, la cara y la hora de la última lectura, que antes iban sueltos al pie).
   // Si hay que frenar, o con la letra muy grande, «Te toca» baja debajo de los botones de frenar.
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, frescoEl, plataEl, grafTitulo, grafico(dias, hoyDia, abierta, cuenta), opsEl, mercadosEl, sesionEl, mas);   // 01/12 13:30: lo que está haciendo, después las actividades y la sesión
+  panelHoy.replaceChildren(frescoEl, plataEl, grafTitulo, grafico(dias, hoyDia, abierta, cuenta));
+  panelVivo.replaceChildren(mercadosEl, opsEl);
+  panelMas.replaceChildren(mas);
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelVivo, panelMas);
   pintarNovedades();   // «No te toca nada» depende del estado del motor, que se acaba de decidir
   // 01/12 08:30: con «Cómo fue el día» abierto, lo de los otros lugares se le pide a la PC cada 5 minutos (no en cada minuto)
   if (abiertos.has('hoy') && leerCanal() && !DIA.pidiendo && Date.now() - DIA.pedido > DIA_CADA_MS) pedirDia();
@@ -1933,18 +2065,21 @@ function opsCerradas() {
 function pintarOps() {
   if (!ultimoDato && !OPS.dato) { opsEl.replaceChildren(); return; }   // todavía no se leyó nada
   const todas = opsCerradas(), ver = todas.slice(0, OPS_VER), resto = todas.slice(OPS_VER);
-  const fila = (x) => el('li', {}, el('span', { class: 'que' }, `${cuandoOp(x.time)} · `, el('b', {}, x.m), ` · ${x.lugar}`),
-    Math.abs(x.neto) < 0.005 ? el('span', { class: 'res abrio' }, 'cerró en 0') : el('span', { class: 'res ' + clase(x.neto) }, usd(x.neto)));
+  const fila = (x) => {
+    const cl = claseLugar(x.lugar);
+    return el('li', { class: 'borde-' + cl }, el('span', { class: 'que' }, `${cuandoOp(x.time)} · `, el('span', { class: 'badge-lug lug-' + cl }, x.lugar), ' ', el('b', {}, x.m)),
+      Math.abs(x.neto) < 0.005 ? el('span', { class: 'res abrio' }, 'en 0') : el('span', { class: 'res ' + clase(x.neto) }, usd(x.neto)));
+  };
   const lista = el('ul', { class: 'ops ultimas' }, ...ver.map(fila));
   if (!ver.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, OPS.pidiendo && !OPS.dato ? `Preguntándole ${aQuien(C.nube)} por las operaciones…` : 'Todavía no cerró ninguna operación.')));
   else {
     const suma = ver.reduce((s, x) => s + x.neto, 0);
-    lista.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, ver.length === 1 ? 'Lo que dejó' : `Las ${ver.length} juntas`), el('span', { class: 'res ' + clase(suma) }, usd(suma))));
+    lista.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, ver.length === 1 ? 'Esta operación' : `Total (${ver.length})`), el('span', { class: 'res ' + clase(suma) }, usd(suma))));
   }
-  const partes = [el('h2', {}, 'Lo que está haciendo'), el('p', { class: 'bajada' }, 'Las últimas que cerraron y cuánto dejó cada una:'), lista];
+  const partes = [el('h2', {}, 'Últimas cerradas'), lista];
   // Si lo de los otros lugares no es de recién (lo guardado en el teléfono, o la PC no contesta), se dice de cuándo es.
   if (OPS.dato && !(Date.now() - OPS.recibido < 5 * 60000)) partes.push(el('p', { class: 'viejo' }, `Lo de los otros lugares es de ${cuandoEs(OPS.dato.t * 1000)}${OPS.pidiendo ? ': le estoy preguntando ' + aQuien(C.nube) : ''}.`.replace('de el ', 'del ')));
-  if (resto.length) partes.push(el('div', { class: 'pliegues opsmas' }, ...pliegue('opsmas', 'Las operaciones anteriores', resto.length === 1 ? 'la anterior' : `las ${resto.length} anteriores`, () => [el('ul', { class: 'ops ultimas' }, ...resto.map(fila))])));
+  if (resto.length) partes.push(el('div', { class: 'pliegues opsmas' }, ...pliegue('opsmas', 'Las operaciones anteriores', resto.length === 1 ? 'la anterior' : `las ${resto.length} anteriores`, () => [el('ul', { class: 'ops ultimas' }, ...resto.map(fila))], { label: `Anteriores (${resto.length})` })));
   opsEl.replaceChildren(...partes);
 }
 function pintarError(e) {
@@ -1954,7 +2089,12 @@ function pintarError(e) {
   L.motor = pideEsperar
     ? { tipo: 'nada', corto: 'En espera', titulo: 'La bolsa pidió esperar', texto: [`Hay muchas lecturas juntas desde esta conexión. Pruebo de nuevo solo a las ${hora(esperaHasta)}.${viejo} El programa en la PC sigue igual.`], atencion: true }
     : { tipo: 'nada', corto: 'Sin leer', titulo: 'No puedo leer la cuenta', texto: [`El celu no llega a Hyperliquid (${e.message}). Pruebo de nuevo solo.${viejo} El programa en la PC sigue igual.`], atencion: true };
-  if (app.firstChild !== tocaArriba) app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, frescoEl, plataEl, opsEl, mercadosEl, sesionEl, mas);   // si ya había números, quedan: sólo cambia el estado
+  if (app.firstChild !== tocaArriba) {
+    panelHoy.replaceChildren(frescoEl, plataEl);
+    panelVivo.replaceChildren(mercadosEl, opsEl);
+    panelMas.replaceChildren(mas);
+    app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelVivo, panelMas);
+  }
   pintarNovedades();
 }
 // ---------- LA CARA: abrir la página con la llave de acceso del teléfono (27/11/2026) ----------
@@ -2040,7 +2180,7 @@ function pintarSesion() {
     return;
   }
   sesionEl.replaceChildren(boton('Mantener la sesión iniciada', () => { sesionAviso = iniciarSesion() ? '✔ Listo: no te pide la cara aunque se cierre el celu.' : '✖ Este celu no deja guardarlo: sigue pidiendo la cara.'; pintarSesion(); pintarCaraPie(); }),
-    el('p', sesionAviso ? { class: 'fuerte', role: 'status' } : {}, sesionAviso || 'Así no te pide la cara cada vez que abrís.'));
+    el('p', sesionAviso ? { class: 'fuerte', role: 'status' } : {}, sesionAviso || 'No pide tu cara al abrir.'));
 }
 // La pantalla de la cara: una frase, el botón de 88 y, si falló, qué pasó y qué hacer. Nada más (ni las luces).
 // (01/12 13:30) Debajo del botón, el interruptor «Mantener la sesión iniciada», prendido: con la cara, queda iniciada.
@@ -2086,9 +2226,7 @@ function pintarCaraPie() {
   else if (CARA.puede === false) partes = [linea('Este teléfono no deja proteger la página con tu cara: sigue como hoy.')];
   else if (CARA.puede) partes = [...(CARA.aviso ? [linea(CARA.aviso, true)] : []), boton('Proteger con tu cara', protegerConCara), linea('Pide tu cara al abrir y al volver después de 5 minutos.')];
   caraPie.replaceChildren(...partes);
-  // 01/12: «Proteger con tu cara» es uno de los desplegables. Lo que pide su atención se abre solo: está esperando la cara,
-  // falta probar la llave, o acaba de salir bien o mal.
-  if (CARA.ocupada || CARA.paso === 'probar' || CARA.aviso) { abiertos.add('cara'); abiertos.add('ajustes'); abiertos.add('masdet'); }   // 01/12 13:30: «Más detalle» es un desplegable   // 01/12 02:40: «Proteger con tu cara» vive en «Ver los ajustes»
+  if (CARA.ocupada || CARA.paso === 'probar' || CARA.aviso) irTab('mas');
   pintarMas();   // «Cómo funciona» dice lo de la cara sólo si este teléfono puede usarla
 }
 function quedarProtegida(id) {
@@ -2244,7 +2382,10 @@ function arrancar() {
   L.motor = { tipo: 'nada', corto: 'Leyendo', titulo: 'Leyendo la cuenta…', texto: [] };
   cargarNovedades();   // lo último que dijo la PC, guardado en el teléfono: se ve enseguida, con su hora
   cargarOps();   // 01/12 13:30: lo último que contestó «ops», guardado en el teléfono
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, frescoEl, plataEl, opsEl, mercadosEl, sesionEl, mas); pintarNovedades();
+  panelHoy.replaceChildren(frescoEl, plataEl);
+  panelVivo.replaceChildren(mercadosEl, opsEl);
+  panelMas.replaceChildren(sesionEl, mas);
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelVivo, panelMas); pintarNovedades();
   fillsMem = null; ultimoDato = null;
   ordenesT = 0; ordenesMem = [];
   lecturaGen++; ocupado = false;   // 02/12: una lectura de antes (de otra cuenta o de antes de volver a arrancar) ya no pinta nada
