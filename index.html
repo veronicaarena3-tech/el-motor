@@ -452,7 +452,7 @@ body.tapado main { visibility: hidden; }
 // los otros lugares se pregunta solo cada 3 minutos mientras está a la vista (antes, sólo al abrir y al volver), al volver se
 // pide todo en el momento aunque lo anterior haya quedado colgado, ningún pedido espera más de unos segundos, si falla se
 // reintenta solo, y arriba dice «Actualizado hace …». Más abajo, «AL DÍA».
-const API ='https://api.hyperliquid.xyz/info', NTFY = 'https://ntfy.sh', BOLSA = 'https://app.hyperliquid.xyz/trade';
+const API ='https://api.hyperliquid.xyz/info', NTFY = 'https://ntfy.sh', CANAL_PROPIO = 'https://el-motor-canal.carpingo.workers.dev', CANAL_BASE = location.protocol === 'file:' ? NTFY : CANAL_PROPIO, BOLSA = 'https://app.hyperliquid.xyz/trade';
 const DEXES = ['io', 'xyz'];
 // 01/12: las posiciones se leen también en la bolsa principal (''), como hace total-de-todo.mjs: lo abierto ahí también es
 // plata de la cuenta. Las órdenes se siguen leyendo donde opera el motor (io y xyz).
@@ -587,17 +587,26 @@ const quien = (nube) => (nube ? 'el servidor' : 'la PC'), aQuien = (nube) => (nu
 const NADIE = 'ni la PC ni el servidor contestan', mayus = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const quienManda = () => (C.pc === 'callada' ? 'la PC o el servidor' : quien(C.nube));   // quién manda lo de los otros lugares (si no contesta nadie, cualquiera de los dos)
 const sena = () => Math.random().toString(36).slice(2, 10);
-async function publicar(canal, texto) {
-  const r = await fetch(NTFY + '/' + canal, { method: 'POST', body: texto, cache: 'no-store', ...conTope(12000) });
-  if (r.status === 429) canalLleno = Date.now();   // 02/12: el canal llegó a su límite del día: no se pregunta solo por una hora
-  if (!r.ok) throw new Error('el canal contestó ' + r.status);
+async function publicar(canal, texto, base = CANAL_BASE) {
+  try {
+    const r = await fetch(base + '/' + canal, { method: 'POST', body: texto, cache: 'no-store', ...conTope(12000) });
+    if (base === NTFY && r.status === 429) canalLleno = Date.now();   // 02/12: el canal llegó a su límite del día: no se pregunta solo por una hora
+    if (!r.ok) throw new Error('el canal contestó ' + r.status);
+    return base;
+  } catch (e) {
+    if (base === NTFY) throw e;
+    const r2 = await fetch(NTFY + '/' + canal, { method: 'POST', body: texto, cache: 'no-store', ...conTope(12000) });
+    if (r2.status === 429) canalLleno = Date.now();
+    if (!r2.ok) throw new Error('el canal contestó ' + r2.status);
+    return NTFY;
+  }
 }
-async function esperarRespuesta(canal, que, id, segundos) {
+async function esperarRespuesta(canal, que, id, segundos, base = CANAL_BASE) {
   const fin = Date.now() + segundos * 1000;
-  while (Date.now() < fin) {
-    await esperar(2500);
+  for (let primera = true; Date.now() < fin; primera = false) {
+    await esperar(base === NTFY ? 2500 : primera ? 700 : 1500);
     try {
-      const r = await fetch(NTFY + '/' + canal + '/json?poll=1&since=3m', { cache: 'no-store', ...conTope(10000) });
+      const r = await fetch(base + '/' + canal + '/json?poll=1&since=3m', { cache: 'no-store', ...conTope(10000) });
       for (const l of (await r.text()).split('\n')) { if (!l.trim()) continue; let e; try { e = JSON.parse(l); } catch { continue; } const m = String(e.message || ''); if (e.event !== 'message' || !m.startsWith('r:')) continue; let o; try { o = JSON.parse(m.slice(2)); } catch { continue; } if (o.que === que && o.id === id) return o; }
     } catch { /* sin señal: sigue probando */ }
   }
@@ -617,7 +626,7 @@ async function preguntarPC(motivo = 'abrir') {
   if (C.pc === 'nada' || (!sola && C.pc !== 'contesta')) C.pc = 'preguntando';
   pintarControl(); pintarFresco();
   const id = sena(); let r = null;
-  try { await publicar(canal, 'estado ' + id); r = await esperarRespuesta(canal, 'estado', id, 25); } catch { /* sin señal */ }
+  try { const baseUsada = await publicar(canal, 'estado ' + id); r = await esperarRespuesta(canal, 'estado', id, 25, baseUsada); } catch { /* sin señal */ }
   if (gen !== preguntaGen) return;   // otra pregunta la reemplazó: ésta ya no cuenta
   preguntando = false;
   if (!r && ultimaOculta > desde) { if (C.pc === 'preguntando' && C.r) C.pc = 'contesta'; pintarControl(); pintarFresco(); return; }   // se fue mientras esperaba: al volver se pregunta de nuevo
@@ -632,8 +641,20 @@ async function frenarTodo() {
   if (Date.now() - C.confirmarDesde < 700) return;   // un segundo toque seguido, sobre el mismo lugar, no confirma (regla de diseño 4)
   C.paso = 'esperando'; C.enviado = Date.now(); pintarControl();
   const id = sena();
-  try { await publicar(canal, 'frenar ' + id); } catch { C.paso = 'sin-enviar'; pintarControl(); return; }
-  const r = await esperarRespuesta(canal, 'frenar', id, 75);
+  let bases = [];
+  if (CANAL_BASE === NTFY) {
+    try { await publicar(canal, 'frenar ' + id, NTFY); bases = [NTFY]; } catch { C.paso = 'sin-enviar'; pintarControl(); return; }
+  } else {
+    const envio = await Promise.allSettled([
+      fetch(CANAL_PROPIO + '/' + canal, { method: 'POST', body: 'frenar ' + id, cache: 'no-store', ...conTope(12000) }).then((r) => { if (!r.ok) throw new Error(r.status); return CANAL_PROPIO; }),
+      fetch(NTFY + '/' + canal, { method: 'POST', body: 'frenar ' + id, cache: 'no-store', ...conTope(12000) }).then((r) => { if (r.status === 429) canalLleno = Date.now(); if (!r.ok) throw new Error(r.status); return NTFY; }),
+    ]);
+    bases = envio.filter((x) => x.status === 'fulfilled').map((x) => x.value);
+    if (!bases.length) { C.paso = 'sin-enviar'; pintarControl(); return; }
+  }
+  const r = bases.length === 1
+    ? await esperarRespuesta(canal, 'frenar', id, 75, bases[0])
+    : await Promise.race(bases.map((b) => esperarRespuesta(canal, 'frenar', id, 75, b).then((x) => x || new Promise(() => {}))).concat([esperar(75000).then(() => null)]));
   C.paso = r ? 'hecho' : 'sin-respuesta'; C.res = r; pintarControl();
   const c = leerCuenta(); if (c) actualizar(c);
 }
@@ -1172,7 +1193,7 @@ async function pedirDia() {
   const canal = leerCanal(); if (!canal || DIA.pidiendo || CARA.cerrada) return;
   DIA.pidiendo = true; DIA.pedido = Date.now(); pintarNovedades();
   const id = sena(); let r = null;
-  try { await publicar(canal, 'dia ' + id); r = await esperarRespuesta(canal, 'dia', id, 25); } catch { /* sin señal */ }
+  try { const baseUsada = await publicar(canal, 'dia ' + id); r = await esperarRespuesta(canal, 'dia', id, 25, baseUsada); } catch { /* sin señal */ }
   DIA.pidiendo = false;
   if (diaBien(r)) { DIA.dato = r; DIA.recibido = Date.now(); DIA.fresco = true; DIA.sinRespuesta = false; try { localStorage.setItem(CLAVE_DIA, JSON.stringify({ t: DIA.recibido, r })); } catch { /* sin lugar */ } }
   else { DIA.fresco = false; DIA.sinRespuesta = true; }
@@ -2101,7 +2122,7 @@ async function pedirOps(cada = OPS_CADA_MS) {   // 02/12: después de una pregun
   const canal = leerCanal(); if (!canal || OPS.pidiendo || Date.now() - OPS.pedido < cada) return;
   OPS.pidiendo = true; OPS.pedido = Date.now(); pintarOps();
   const id = sena(); let r = null;
-  try { await publicar(canal, 'ops ' + id); r = await esperarRespuesta(canal, 'ops', id, 25); } catch { /* sin señal */ }
+  try { const baseUsada = await publicar(canal, 'ops ' + id); r = await esperarRespuesta(canal, 'ops', id, 25, baseUsada); } catch { /* sin señal */ }
   OPS.pidiendo = false;
   if (r) { const { que, id: sena2, ...d } = r; if (opsBien(d)) { OPS.dato = d; OPS.recibido = Date.now(); try { localStorage.setItem('ops1', JSON.stringify(d)); } catch { /* sin lugar */ } } }
   pintarOps();
