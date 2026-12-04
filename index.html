@@ -461,7 +461,7 @@ const MIDS_CADA_MS = 10 * 60000;   // el precio de las fichas que no son dólare
 // 26/11/2026: el tope total es −45 (desde el 25/11) y el de órdenes se cuenta POR MERCADO (el motor opera hasta 6 a la
 // vez): 3 filas por lado y la salida. Los frenos puestos en la bolsa no cuentan.
 const TOPE_DIA = 15, TOPE_TOTAL = 60, POSICION_MAX = 605, ORDENES_MAX = 7;   // 29/11: −15 y −60 con su OK
-const OBJETIVO_DIA = 30;   // 27/11 (mesa crítica): «Hoy con plata» se mide contra el objetivo de ella, 30 USD por día
+const OBJETIVO_DIA = 100;   // 04/12 (ella): meta 100 USD por día (30 USD es el mínimo aceptable)
 const app = document.getElementById('app');
 const zona = { timeZone: 'America/Argentina/Buenos_Aires' };
 const usd = (x) => (x <= -0.005 ? '−' : x >= 0.005 ? '+' : '') + Math.abs(x).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD';
@@ -536,21 +536,19 @@ const cabMotor = el('div', { class: 'cab-motor' }, el('div', { class: 'cab-izq' 
 const cabeza = el('div', { class: 'cabeza' }, cabMotor, cajasEstadoEl);
 let tabActiva = 'hoy';
 const tabHoyBtn = el('button', { class: 'tab-m t-hoy', type: 'button', 'data-tab': 'hoy', 'aria-selected': 'true' }, '📊 Hoy');
-const tabVivoBtn = el('button', { class: 'tab-m t-vivo', type: 'button', 'data-tab': 'vivo', 'aria-selected': 'false' }, '⚡ En vivo');
 const tabMasBtn = el('button', { class: 'tab-m t-mas', type: 'button', 'data-tab': 'mas', 'aria-selected': 'false' }, '⚙ Más');
-const barraTabs = el('nav', { class: 'barra-tabs', 'aria-label': 'Secciones de El motor' }, tabHoyBtn, tabVivoBtn, tabMasBtn);
+const barraTabs = el('nav', { class: 'barra-tabs', 'aria-label': 'Secciones de El motor' }, tabHoyBtn, tabMasBtn);
 const panelHoy = el('div', { class: 'tab-panel', 'data-panel': 'hoy' });
-const panelVivo = el('div', { class: 'tab-panel', 'data-panel': 'vivo', hidden: '' });
 const panelMas = el('div', { class: 'tab-panel', 'data-panel': 'mas', hidden: '' });
 function irTab(cual) {
-  tabActiva = ['hoy', 'vivo', 'mas'].includes(cual) ? cual : 'hoy';
-  for (const [id, btn, pan] of [['hoy', tabHoyBtn, panelHoy], ['vivo', tabVivoBtn, panelVivo], ['mas', tabMasBtn, panelMas]]) {
+  tabActiva = ['hoy', 'mas'].includes(cual) ? cual : 'hoy';
+  for (const [id, btn, pan] of [['hoy', tabHoyBtn, panelHoy], ['mas', tabMasBtn, panelMas]]) {
     const act = id === tabActiva;
     btn.setAttribute('aria-selected', String(act));
     if (act) pan.removeAttribute('hidden'); else pan.setAttribute('hidden', '');
   }
 }
-for (const [id, btn] of [['hoy', tabHoyBtn], ['vivo', tabVivoBtn], ['mas', tabMasBtn]]) btn.addEventListener('click', () => irTab(id));
+for (const [id, btn] of [['hoy', tabHoyBtn], ['mas', tabMasBtn]]) btn.addEventListener('click', () => irTab(id));
 const L = { motor: null, pc: null, claude: null };   // cada una: { tipo, corto, titulo, texto: [], atencion }
 const SIGNO = { ok: '✔', ojo: '!', alto: '✖', nada: '…' };
 const GRAVE = { alto: 0, ojo: 1, nada: 2, ok: 3 };
@@ -909,9 +907,9 @@ function pintarNovedades() {
   tocaArriba.replaceChildren(...(t && arriba ? [t] : []));
   tocaAbajo.replaceChildren(...(t && !arriba ? [t] : []));
   plataEl.replaceChildren(...(plata ? [plata] : []));   // 01/12: los números van siempre debajo del estado y de «Frenar todo»
-  pintarHoyExtras();  // 04/12: «Total y plata» y «Ganancia por día» en desplegables cerrados
   pintarMercados();   // el renglón de Extended sale de lo que dice la PC
   pintarOps();        // 01/12: las últimas operaciones mezclan las de Hyperliquid con las que manda la PC de cada lugar
+  pintarHoyExtras();  // 04/12: «En vivo», «Total y plata» y «Ganancia por día» en desplegables cerrados
   pintarEstado();     // y «Más detalle» (los desplegables)
   acomodarToca();
 }
@@ -1111,8 +1109,13 @@ function bloqueTotalYPlata() {
   const cuerpoPlata = abiertoPlata ? el('div', { class: 'pliegue-cuerpo' }, listaPlata(k)) : null;
   return el('div', { class: 'tarjeta plata totalplata-card' }, el('div', { class: 'kpi-grid' }, cajaTotal, btnPlata), ...(cuerpoPlata ? [cuerpoPlata] : []));
 }
+let vivoInfo = { hay: false, n: 0, alerta: '' };
 function pintarHoyExtras() {
   const out = [];
+  if (vivoInfo.hay || opsEl.childElementCount > 0) {
+    const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
+    out.push(...pliegue('envivo', 'En vivo', 'lo que está en vivo', () => [mercadosEl, opsEl], { label: lblVivo, resumen: vivoInfo.alerta }));
+  }
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
   if (grafAhora) {
     const esTodo = !!(cajaDe(N.dato) && plataHL);
@@ -1462,10 +1465,9 @@ function pintarMercados() {
       else filas.push({ m: String(o.m) + ' (' + l.n + ')', lugar: l.n, mercado: nombreCortoMercado(o.m), alerta, que, cuando, activo, mas: mas.join(' · ') });
     }
   }
-  if (!filas.length && !dato) { mercadosEl.replaceChildren(); tabVivoBtn.textContent = '⚡ En vivo'; return; }
+  if (!filas.length && !dato) { vivoInfo = { hay: false, n: 0, alerta: '' }; mercadosEl.replaceChildren(); return; }
   const activos = filas.filter((f) => f.activo).sort((a, b) => (b.alerta ? 1 : 0) - (a.alerta ? 1 : 0) || (a.lugar === 'Hyperliquid') - (b.lugar === 'Hyperliquid'));
   const quietos = filas.filter((f) => !f.activo);
-  tabVivoBtn.textContent = activos.length ? `⚡ En vivo (${activos.length})` : '⚡ En vivo';
   const renglon = (f) => {
     const cl = claseLugar(f.lugar);
     return el('li', { class: 'activo borde-' + cl, 'data-m': f.m, 'data-q': f.que + (f.cuando ? ' ' + f.cuando : '') },
@@ -1484,7 +1486,8 @@ function pintarMercados() {
   };
   const alertaAct = activos.find((f) => f.alerta);
   const lbl = activos.length ? `Operando ahora (${activos.length})` : 'Operando ahora';
-  mercadosEl.replaceChildren(el('div', { class: 'pliegues operando-wrap' }, ...pliegue('operando', 'Operando ahora', 'lo que está operando ahora', cuerpoOperando, { label: lbl, resumen: alertaAct ? alertaAct.alerta : '' })));
+  vivoInfo = { hay: true, n: activos.length, alerta: alertaAct ? alertaAct.alerta : '' };
+  mercadosEl.replaceChildren(el('div', { class: 'operando-wrap' }, el('h2', {}, lbl), ...cuerpoOperando()));
 }
 
 // ---------- «VER MÁS DETALLE» (28/11/2026) ----------
@@ -2066,9 +2069,8 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // (los desplegables: ahí están también el sonido, la cara y la hora de la última lectura, que antes iban sueltos al pie).
   // Si hay que frenar, o con la letra muy grande, «Te toca» baja debajo de los botones de frenar.
   panelHoy.replaceChildren(frescoEl, plataEl, hoyExtrasEl);
-  panelVivo.replaceChildren(mercadosEl, opsEl);
   panelMas.replaceChildren(mas);
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelVivo, panelMas);
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelMas);
   pintarNovedades();   // «No te toca nada» depende del estado del motor, que se acaba de decidir
   // 01/12 08:30: con «Cómo fue el día» abierto, lo de los otros lugares se le pide a la PC cada 5 minutos (no en cada minuto)
   if (abiertos.has('hoy') && leerCanal() && !DIA.pidiendo && Date.now() - DIA.pedido > DIA_CADA_MS) pedirDia();
@@ -2159,9 +2161,8 @@ function pintarError(e) {
     : { tipo: 'nada', corto: 'Sin leer', titulo: 'No puedo leer la cuenta', texto: [`El celu no llega a Hyperliquid (${e.message}). Pruebo de nuevo solo.${viejo} El programa en la PC sigue igual.`], atencion: true };
   if (app.firstChild !== tocaArriba) {
     panelHoy.replaceChildren(frescoEl, plataEl, hoyExtrasEl);
-    panelVivo.replaceChildren(mercadosEl, opsEl);
     panelMas.replaceChildren(mas);
-    app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelVivo, panelMas);
+    app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelMas);
   }
   pintarNovedades();
 }
@@ -2455,9 +2456,8 @@ function arrancar() {
   cargarNovedades();   // lo último que dijo la PC, guardado en el teléfono: se ve enseguida, con su hora
   cargarOps();   // 01/12 13:30: lo último que contestó «ops», guardado en el teléfono
   panelHoy.replaceChildren(frescoEl, plataEl, hoyExtrasEl);
-  panelVivo.replaceChildren(mercadosEl, opsEl);
   panelMas.replaceChildren(sesionEl, mas);
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelVivo, panelMas); pintarNovedades();
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelMas); pintarNovedades();
   fillsMem = null; ultimoDato = null;
   ordenesT = 0; ordenesMem = [];
   lecturaGen++; ocupado = false;   // 02/12: una lectura de antes (de otra cuenta o de antes de volver a arrancar) ya no pinta nada
