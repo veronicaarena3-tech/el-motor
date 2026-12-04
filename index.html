@@ -2036,6 +2036,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // semáforo dice lo mismo que hace el freno: su «hoy» y su total (sin plata que entra ni plata en viaje) y si ya frenó. Sin ese
   // dato, como antes: lo de Hyperliquid, y lo dice.
   const fz = frenoDe(N.dato), todos = (x) => `${usd(x)} con lo que operan los programas, en todos los lugares`;
+  const otrosActivos = lugaresDe(N.dato).filter((l) => (l.op || []).some((o) => o.corre && !o.quieto && (o.usd > 0 || (l.x && l.x.pos))));
   let tipo, corto, grande, chico, tranqui = false;
   if (fz && (fz.ft || fz.total <= -TOPE_TOTAL)) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `En total va ${todos(fz.total)}. ${fz.ft ? 'El freno de los topes dejó PARAR en todos los programas: no vuelven a operar hasta que lo decidas.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
   else if (fz && (fz.fd || fz.dia <= -TOPE_DIA)) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy va ${todos(fz.dia)}. ${fz.fd ? 'El freno de los topes los paró hasta mañana.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
@@ -2044,8 +2045,9 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   else if (valorPos > POSICION_MAX || demasiadas) { tipo = 'alto'; corto = 'Algo raro'; grande = 'Algo raro: el guardián actúa'; chico = 'Hay más posición u órdenes de lo permitido. El guardián las saca solo y avisa a Claude.'; }
   else if (fz && fz.dia <= -0.7 * TOPE_DIA) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `Hoy va ${todos(fz.dia)}. Si llega a −${TOPE_DIA} USD, el freno de los topes para todo solo.`; }
   else if (!fz && diaCon <= -0.7 * TOPE_DIA) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `En Hyperliquid hoy va ${usd(diaCon)}. Si llega a −${TOPE_DIA} USD, para solo.`; }
-  else if (!nTotal && !nuestras.length) { tipo = 'nada'; corto = 'Sin operar'; grande = 'Todavía sin operar'; chico = 'La cuenta no tiene operaciones ni órdenes. Cuando el programa arranque, aparecen acá.'; }
+  else if (!nTotal && !nuestras.length && !otrosActivos.length) { tipo = 'nada'; corto = 'Sin operar'; grande = 'Todavía sin operar'; chico = 'La cuenta no tiene operaciones ni órdenes. Cuando el programa arranque, aparecen acá.'; }
   else if (pausa) { tipo = 'ok'; corto = 'En pausa'; grande = 'En pausa, sin plata en juego'; chico = `A las ${hora(ultFill.time)} cerró todo. Si fue el freno, vuelve a operar solo a las ${hora(ultFill.time + 30 * 60000)}. En Hyperliquid hoy va ${usd(diaCon)}.`; tranqui = true; }
+  else if (!operando && !tam && otrosActivos.length) { tipo = 'ok'; corto = 'Operando'; grande = 'Operando'; chico = `Operando en ${otrosActivos.map((l) => l.n).join(', ')}. Hyperliquid está esperando sin plata en juego.`; tranqui = true; }
   else if (!operando && !tam && Date.now() - ultima > 30 * 60000) { tipo = 'ojo'; corto = 'Quieto'; grande = `Quieto ${haceCuanto(ultima)}`; chico = 'Sin órdenes ni posición: no hay plata en juego. Puede estar esperando a que su prueba en papel vuelva a ganar, o detenido. Si el programa se cae, el guardián avisa.'; }
   else if (operando) { tipo = 'ok'; corto = 'Operando'; grande = 'Operando'; chico = `Hay órdenes puestas${progsPC.length > 1 ? ` en ${porMercado.size} de ${progsPC.length} mercados` : ''}. ${esperan ? (esperan === 1 ? 'Uno espera' : esperan + ' esperan') + ' a que su prueba en papel vuelva a ganar. ' : ''}En Hyperliquid hoy va ${usd(diaCon)}.`; tranqui = true; }
   else { tipo = 'ok'; corto = 'En orden'; grande = 'En orden'; chico = `En Hyperliquid hoy va ${usd(diaCon)}.`; tranqui = true; }
