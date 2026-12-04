@@ -2397,17 +2397,17 @@ async function revisarVersion(motivo) {
 //  3. Un pedido a medias podía no terminar nunca, y mientras tanto no se pedía nada más (ahora se corta solo: conTope).
 //  4. La PC casi siempre contesta en 3 a 8 s, pero a veces tarda 11 a 27 s (y el 02/12 a las 11:30, cinco minutos): una sola
 //     falta ya era «no contesta» hasta volver a la página.
-// Ahora: mientras está a la vista, cada 3 minutos le pregunta sola a la PC (y «ops» cada 9); al volver a la página (también
+// Ahora: mientras está a la vista, cada 10 minutos le pregunta sola a la PC (y «ops» cada 20); al volver a la página (también
 // cuando el iPhone la saca de su memoria, «pageshow», o cuando toma el foco) pide todo en el momento si lo último tiene más de
-// 45 s, aunque haya quedado algo colgado de antes de irse; si la PC no contesta, pregunta de nuevo a los 8 s (dos veces) y
-// después sigue cada 3 minutos; y arriba de los números dice «Actualizado hace …» con la hora de los datos (Hyperliquid, la de
+// 2 min (120 s), aunque haya quedado algo colgado de antes de irse; si la PC no contesta, pregunta de nuevo a los 8 s (dos veces) y
+// después sigue cada 10 minutos; y arriba de los números dice «Actualizado hace …» con la hora de los datos (Hyperliquid, la de
 // la lectura; los otros lugares, la que trae la respuesta de la PC o del servidor). Nada sale de caché: los pedidos van con
 // «no-store» y la página no tiene service worker (la versión nueva la trae «LA PÁGINA SE ACTUALIZA SOLA», más abajo).
 // EL CANAL TIENE LÍMITE: ntfy.sh deja 250 mensajes por día por conexión (docs.ntfy.sh/publish, «Limitations»: «On ntfy.sh, the
 // daily message limit is 250») y cada pregunta son dos (la pregunta y la respuesta); el 02/12 el canal llevaba ~96 en 12 horas.
-// Por eso las preguntas solas (las de cada 3 minutos y los reintentos) son como mucho 24 por día (72 minutos mirando la
+// Por eso las preguntas solas (las de cada 10 minutos y los reintentos) son como mucho 12 por día (120 minutos mirando la
 // página), y si el canal contesta 429 (lleno) no pregunta sola por una hora. Abrir, volver y «Frenar todo» preguntan siempre.
-const PC_CADA_MS = 3 * 60000, OPS_AUTO_MS = 9 * 60000, PC_VOLVER_MS = 45000, PC_REINTENTO_MS = 8000, AUTO_MAX_DIA = 24, CANAL_LLENO_MS = 3600e3;
+const PC_CADA_MS = 10 * 60000, OPS_AUTO_MS = 20 * 60000, PC_VOLVER_MS = 120000, PC_REINTENTO_MS = 8000, AUTO_MAX_DIA = 12, CANAL_LLENO_MS = 3600e3;
 let ultimaOculta = 0, canalLleno = 0, autoHoy = null;
 function autoCuenta() {
   const hoy = diaDe(Date.now());
