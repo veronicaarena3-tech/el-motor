@@ -189,6 +189,7 @@ ul.ultimas li.corte { display: block; color: var(--suave); }
 button.ops-filtro { min-height: 56px; min-width: 56px; padding: 8px 12px; border-radius: 12px; font: inherit; font-size: var(--f15); font-weight: 700; cursor: pointer; }
 button.ops-filtro[aria-pressed="true"] { border-width: 3px; border-color: var(--texto); text-decoration: underline; text-underline-offset: 3px; }
 .hoy-extras { margin-top: 8px; }
+.ops-bloque { margin: 8px 0 4px; }
 .totalplata-card { padding: 10px 12px; }
 .totalplata-card .kpi-grid { border-top: 0; padding: 0; }
 .operando-wrap { margin-bottom: 12px; }
@@ -1151,9 +1152,9 @@ let vivoInfo = { hay: false, n: 0, alerta: '' };
 function pintarHoyExtras() {
   const out = [];
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
-  if (vivoInfo.hay || opsEl.childElementCount > 0) {
+  if (vivoInfo.hay || mercadosEl.childElementCount > 0) {
     const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
-    out.push(...pliegue('envivo', 'En vivo', 'lo que está en vivo', () => [mercadosEl, opsEl], { label: lblVivo, resumen: vivoInfo.alerta }));
+    out.push(...pliegue('envivo', 'En vivo', 'lo que está en vivo', () => [mercadosEl], { label: lblVivo, resumen: vivoInfo.alerta }));
   }
   if (grafAhora) {
     const esTodo = !!(cajaDe(N.dato) && plataHL);
@@ -2114,7 +2115,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // día (el histórico; es de Hyperliquid y lo dice su título), qué está haciendo, las últimas operaciones y «Más detalle»
   // (los desplegables: ahí están también el sonido, la cara y la hora de la última lectura, que antes iban sueltos al pie).
   // Si hay que frenar, o con la letra muy grande, «Te toca» baja debajo de los botones de frenar.
-  panelHoy.replaceChildren(frescoEl, plataEl, hoyExtrasEl);
+  panelHoy.replaceChildren(frescoEl, plataEl, opsEl, hoyExtrasEl);
   panelMas.replaceChildren(mas);
   app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelMas);
   pintarNovedades();   // «No te toca nada» depende del estado del motor, que se acaba de decidir
@@ -2134,7 +2135,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
 // PC (motor/celu-novedades.mjs, armarOps: sus últimas 40 cerradas, con su resultado). Mientras «ops» no llega (o con un control
 // que no la entiende), de lo que trae «estado» (las últimas de hoy de cada lugar que cerraron). Lo último que contestó «ops» se
 // guarda en el teléfono («ops1»): al abrir se ve enseguida, diciendo de qué hora es.
-const opsEl = el('div', {});
+const opsEl = el('div', { class: 'ops-bloque' });
 const OPS_VER = 10, OPS_HASTA = 50, OPS_CADA_MS = 20000;
 let ultMem = [], filtroOps = 'todas';
 const OPS = { dato: null, recibido: 0, pidiendo: false, pedido: 0 };
@@ -2185,7 +2186,10 @@ function pintarOps() {
   for (const x of todas) porLugar.set(x.lugar, (porLugar.get(x.lugar) || 0) + 1);
   if (filtroOps !== 'todas' && !porLugar.has(filtroOps)) filtroOps = 'todas';
   const filtradas = filtroOps === 'todas' ? todas : todas.filter((x) => x.lugar === filtroOps);
-  const ver = filtradas.slice(0, OPS_VER), resto = filtradas.slice(OPS_VER);
+  const hoyD = diaDe(Date.now());
+  const deHoyOps = filtradas.filter((x) => diaDe(x.time) === hoyD);
+  const diasAntOps = filtradas.filter((x) => diaDe(x.time) !== hoyD);
+  const ver = deHoyOps.slice(0, OPS_VER), resto = deHoyOps.slice(OPS_VER);
   const ladoTxt = (s) => (s > 0 ? 'Compró' : s < 0 ? 'Vendió' : '');
   const pusoTxt = (u, s) => {
     const m = u > 0 ? cifra(u < 10 ? Math.round(u * 100) / 100 : Math.round(u)) + ' USD' : '';
@@ -2202,7 +2206,7 @@ function pintarOps() {
       resEl(x.neto));
   };
   const lista = el('ul', { class: 'ops ultimas' }, ...ver.map(fila));
-  if (!ver.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, OPS.pidiendo && !OPS.dato ? `Preguntándole ${aQuien(C.nube)} por las operaciones…` : 'Todavía no cerró ninguna operación.')));
+  if (!ver.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, OPS.pidiendo && !OPS.dato ? `Preguntándole ${aQuien(C.nube)} por las operaciones…` : 'Hoy todavía no cerró ninguna operación.')));
   else {
     const suma = ver.reduce((s, x) => s + x.neto, 0);
     lista.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, ver.length === 1 ? 'Esta operación' : `Total (${ver.length})`), resEl(suma)));
@@ -2223,7 +2227,15 @@ function pintarOps() {
   partes.push(lista);
   // Si lo de los otros lugares no es de recién (lo guardado en el teléfono, o la PC no contesta), se dice de cuándo es.
   if (OPS.dato && !(Date.now() - OPS.recibido < 5 * 60000)) partes.push(el('p', { class: 'viejo' }, `Lo de los otros lugares es de ${cuandoEs(OPS.dato.t * 1000)}${OPS.pidiendo ? ': le estoy preguntando ' + aQuien(C.nube) : ''}.`.replace('de el ', 'del ')));
-  if (resto.length) partes.push(el('div', { class: 'pliegues opsmas' }, ...pliegue('opsmas', 'Las operaciones anteriores', resto.length === 1 ? 'la anterior' : `las ${resto.length} anteriores`, () => [el('ul', { class: 'ops ultimas' }, ...resto.map(fila))], { label: `Anteriores (${resto.length})` })));
+  if (resto.length) partes.push(el('div', { class: 'pliegues opsmas' }, ...pliegue('opsmas', 'Las operaciones anteriores de hoy', resto.length === 1 ? 'la anterior de hoy' : `las ${resto.length} anteriores de hoy`, () => [el('ul', { class: 'ops ultimas' }, ...resto.map(fila))], { label: `Anteriores de hoy (${resto.length})` })));
+  if (diasAntOps.length) {
+    partes.push(el('div', { class: 'pliegues opsmas' }, ...pliegue('opsdiasant', 'Días anteriores', 'las de días anteriores', () => {
+      const la = el('ul', { class: 'ops ultimas' }, ...diasAntOps.map(fila));
+      const sumaAnt = diasAntOps.reduce((s, x) => s + x.neto, 0);
+      la.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, diasAntOps.length === 1 ? 'Esta operación' : `Total (${diasAntOps.length})`), resEl(sumaAnt)));
+      return [la];
+    }, { label: `Días anteriores (${diasAntOps.length})` })));
+  }
   opsEl.replaceChildren(...partes);
 }
 function pintarError(e) {
@@ -2234,7 +2246,7 @@ function pintarError(e) {
     ? { tipo: 'nada', corto: 'En espera', titulo: 'La bolsa pidió esperar', texto: [`Hay muchas lecturas juntas desde esta conexión. Pruebo de nuevo solo a las ${hora(esperaHasta)}.${viejo} El programa en la PC sigue igual.`], atencion: true }
     : { tipo: 'nada', corto: 'Sin leer', titulo: 'No puedo leer la cuenta', texto: [`El celu no llega a Hyperliquid (${porQueFalla(e)}). Pruebo de nuevo solo.${viejo} El programa en la PC sigue igual.`], atencion: true };
   if (app.firstChild !== tocaArriba) {
-    panelHoy.replaceChildren(frescoEl, plataEl, hoyExtrasEl);
+    panelHoy.replaceChildren(frescoEl, plataEl, opsEl, hoyExtrasEl);
     panelMas.replaceChildren(mas);
     app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelMas);
   }
@@ -2529,7 +2541,7 @@ function arrancar() {
   L.motor = { tipo: 'nada', corto: 'Leyendo', titulo: 'Leyendo la cuenta…', texto: [] };
   cargarNovedades();   // lo último que dijo la PC, guardado en el teléfono: se ve enseguida, con su hora
   cargarOps();   // 01/12 13:30: lo último que contestó «ops», guardado en el teléfono
-  panelHoy.replaceChildren(frescoEl, plataEl, hoyExtrasEl);
+  panelHoy.replaceChildren(frescoEl, plataEl, opsEl, hoyExtrasEl);
   panelMas.replaceChildren(sesionEl, mas);
   app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelMas); pintarNovedades();
   fillsMem = null; ultimoDato = null;
