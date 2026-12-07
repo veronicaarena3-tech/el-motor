@@ -278,6 +278,19 @@ form.cuenta button { margin-top: 12px; width: 100%; min-height: 88px; font-size:
 .gl-val { font-weight: 600; fill: var(--texto); font-variant-numeric: tabular-nums; }
 .gl-val.gana { fill: var(--verde); }
 .gl-val.pierde { fill: var(--rojo); }
+.escala-leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: var(--f15); color: var(--suave); margin: 0 6px 8px; }
+.escala-leyenda .item { display: inline-flex; align-items: center; gap: 6px; }
+.escala-leyenda .muestra { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--verde); }
+.escala-leyenda .muestra.meta { border-top: 2px dashed var(--suave); }
+.escala-meta-linea { stroke: var(--suave); stroke-width: 2; stroke-dasharray: 5 4; fill: none; }
+.escala-meta-pto { fill: var(--tarjeta); stroke: var(--suave); stroke-width: 2; }
+.escala-real-linea { stroke: var(--verde); stroke-width: 3; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.escala-real-linea.pierde { stroke: var(--rojo); }
+.escala-lista { margin-top: 8px; border: 0; border-radius: 0; background: none; }
+.escala-lista li { padding: 9px 4px; align-items: center; }
+.escala-lista .que { color: var(--texto); }
+.escala-lista .que .gris { display: block; font-size: var(--f15); color: var(--suave); font-weight: 400; }
+.escala-lista li.actual { background: var(--gris-fondo); border-radius: 10px; padding: 9px 8px; }
 .cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .col .mas, .col .menos { display: flex; flex-direction: column; align-items: center; width: 100%; }
@@ -1150,12 +1163,121 @@ function bloqueTotalYPlata() {
   return el('div', { class: 'tarjeta plata totalplata-card' }, el('div', { class: 'kpi-grid' }, cajaTotal, btnPlata), ...(cuerpoPlata ? [cuerpoPlata] : []));
 }
 let vivoInfo = { hay: false, n: 0, alerta: '' };
+const ESCALA_OBJETIVOS = [
+  { id: 'e1', fecha: '07/12', inicio: '2026-12-07', fin: '2026-12-09', titulo: 'Etapa 1', detalle: 'Meta 10–20 USD/día (3 días)', metaDia: 15 },
+  { id: 'e2', fecha: '10/12', inicio: '2026-12-10', fin: '2026-12-12', titulo: 'Etapa 2', detalle: '+1.000 USD con OK · 20–30 USD/día', metaDia: 25 },
+  { id: 'e3', fecha: '13/12', inicio: '2026-12-13', fin: '2026-12-31', titulo: 'Etapa 3', detalle: 'Hasta 4.000 USD · 30–40 USD/día', metaDia: 35 },
+  { id: 'e4', fecha: 'Mes 10', inicio: '2027-01-01', fin: '2027-10-07', titulo: 'Etapa 4', detalle: 'Reinvertir 100 % · retiro 1.000 + int.', metaDia: 80 },
+  { id: 'e5', fecha: 'Meta', inicio: '2027-10-08', fin: '2099-12-31', titulo: '100/día', detalle: 'Promedio diario solo', metaDia: 100 },
+];
+function datosEscalaObjetivos() {
+  const hoyDia = grafAhora?.hoy || diaDe(Date.now());
+  const k = plataHL ? cuentas() : null;
+  const cajaPC = cajaDe(N.dato);
+  const delPC = cajaPC && Array.isArray(cajaPC.d)
+    ? new Map(cajaPC.d.filter((e) => Array.isArray(e) && e[0] >= 1 && typeof e[1] === 'number' && Number.isFinite(e[1])).map((e) => [Math.round(e[0]), e]))
+    : null;
+  const porDia = new Map();
+  if (grafAhora?.dias) {
+    for (let t = inicioDe('2026-12-07'); t <= inicioDe(hoyDia); t += 86400e3) {
+      const d = diaDe(t + 12 * 3600e3);
+      const v = grafAhora.dias.get(d);
+      const base = { d, g: (v ? v.g : 0) + (d === hoyDia ? grafAhora.abierta : 0), n: v ? v.n : 0 };
+      const r = k ? diaDelMotor(base, hoyDia, grafAhora.abierta, k, delPC) : base;
+      if (Number.isFinite(r.g)) porDia.set(d, r.g);
+    }
+  } else if (k && k.hoy != null) {
+    porDia.set(hoyDia, k.hoy);
+  }
+  const etapas = ESCALA_OBJETIVOS.map((m) => {
+    const estado = hoyDia > m.fin ? 'hecha' : hoyDia >= m.inicio ? 'actual' : 'proxima';
+    if (estado === 'proxima') return { ...m, estado, dias: 0, promReal: null };
+    const tope = hoyDia < m.fin ? hoyDia : m.fin;
+    let suma = 0, dias = 0;
+    for (let t = inicioDe(m.inicio); t <= inicioDe(tope); t += 86400e3) {
+      const d = diaDe(t + 12 * 3600e3);
+      if (porDia.has(d)) { suma += porDia.get(d); dias++; }
+    }
+    const promReal = dias > 0 ? suma / dias : null;
+    return { ...m, estado, dias, promReal };
+  });
+  const actual = etapas.find((e) => e.estado === 'actual') || etapas[0];
+  return { etapas, hoyDia, actual };
+}
+function bloqueEscalaObjetivos() {
+  const { etapas, actual } = datosEscalaObjetivos();
+  const caja = el('div', { class: 'graf' });
+  const resumenReal = actual.promReal != null ? `promedio real ${usd(actual.promReal)}/día` : 'midiendo el arranque de hoy';
+  caja.append(
+    el('p', { class: 'sub' }, `${actual.titulo} (${actual.fecha}): ${resumenReal}`),
+    el('div', { class: 'escala-leyenda' },
+      el('span', { class: 'item' }, el('span', { class: 'muestra meta', 'aria-hidden': 'true' }), 'Objetivo USD/día'),
+      el('span', { class: 'item' }, el('span', { class: 'muestra', 'aria-hidden': 'true' }), 'Logrado real')));
+
+  const ancho = Math.max(200, Math.min(540, app.clientWidth || 328) - 24);
+  const W = Math.round(ancho);
+  const fsz = Math.round(13 * U * 10) / 10;
+  const topPad = Math.ceil(fsz * 1.9) + 8, plotH = Math.round(112 + 14 * U), botPad = Math.ceil(fsz * 2.8) + 8, H = topPad + plotH + botPad;
+  const valsReal = etapas.map((e) => e.promReal).filter((v) => v != null);
+  const lo = Math.min(0, ...(valsReal.length ? valsReal : [0])), hi = 105;
+  const xDe = (i) => ((i + 0.5) * W) / etapas.length;
+  const yDe = (v) => topPad + plotH * ((hi - v) / (hi - lo));
+  const fmtDia = (v) => (v <= -0.05 ? '−' : '+') + Math.abs(v).toLocaleString('es-AR', { maximumFractionDigits: Math.abs(v) >= 10 ? 0 : 1 });
+
+  const svg = sv('svg', { class: 'graf-linea-svg', viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img' });
+  svg.append(sv('line', { class: 'gl-cero', x1: 0, x2: W, y1: yDe(0).toFixed(1), y2: yDe(0).toFixed(1) }));
+  svg.append(sv('line', { class: 'gl-cero', x1: 0, x2: W, y1: yDe(100).toFixed(1), y2: yDe(100).toFixed(1) }));
+  svg.append(sv('path', { class: 'escala-meta-linea', d: etapas.map((e, i) => `${i ? 'L' : 'M'}${xDe(i).toFixed(1)},${yDe(e.metaDia).toFixed(1)}`).join(' ') }));
+
+  const reales = etapas.map((e, i) => (e.promReal != null ? { i, ...e } : null)).filter(Boolean);
+  if (reales.length >= 2) {
+    const ult = reales[reales.length - 1];
+    svg.append(sv('path', { class: 'escala-real-linea' + (ult.promReal < -0.005 ? ' pierde' : ''), d: reales.map((e, idx) => `${idx ? 'L' : 'M'}${xDe(e.i).toFixed(1)},${yDe(e.promReal).toFixed(1)}`).join(' ') }));
+  }
+
+  for (let i = 0; i < etapas.length; i++) {
+    const e = etapas[i], px = xDe(i), pyMeta = yDe(e.metaDia);
+    svg.append(sv('circle', { class: 'escala-meta-pto', cx: px.toFixed(1), cy: pyMeta.toFixed(1), r: 4.5 }));
+    const lblMeta = '+' + e.metaDia;
+    const lx = Math.min(W - 22, Math.max(22, px));
+    svg.append(sv('text', { class: 'gl-val', x: lx.toFixed(1), y: Math.max(fsz + 2, pyMeta - 9).toFixed(1), 'text-anchor': 'middle', 'font-size': fsz }, lblMeta));
+    if (e.promReal != null) {
+      const pyReal = yDe(e.promReal), gana = e.promReal >= -0.005, cls = gana ? 'gana' : 'pierde';
+      if (e.estado === 'actual') svg.append(sv('circle', { class: 'gl-aro', cx: px.toFixed(1), cy: pyReal.toFixed(1), r: 8.5 }));
+      svg.append(sv('circle', { class: 'gl-punto ' + cls, cx: px.toFixed(1), cy: pyReal.toFixed(1), r: 5.5 }));
+      const lyReal = Math.abs(pyReal - pyMeta) < fsz * 1.9 ? Math.min(topPad + plotH + fsz + 2, Math.max(pyMeta, pyReal) + fsz + 10) : pyReal + (gana ? -9 : fsz + 9);
+      svg.append(sv('text', { class: 'gl-val ' + cls, x: lx.toFixed(1), y: Math.max(fsz + 2, lyReal).toFixed(1), 'text-anchor': 'middle', 'font-size': fsz }, fmtDia(e.promReal)));
+    }
+    svg.append(sv('text', { x: px.toFixed(1), y: (H - 4).toFixed(1), 'text-anchor': 'middle', 'font-size': Math.round(12 * U * 10) / 10, fill: 'var(--suave)' }, e.fecha));
+  }
+  svg.setAttribute('aria-label', 'Escala de objetivos por etapa, meta y resultado real en dólares por día.');
+  caja.append(svg);
+
+  const lista = el('ul', { class: 'ops escala-lista' });
+  for (const e of etapas) {
+    const derecha = e.promReal != null
+      ? el('span', { class: 'res ' + clase(e.promReal) }, `${usd(e.promReal)}/d (${e.dias}d)`)
+      : el('span', { class: 'res abrio' }, 'Próxima');
+    lista.append(el('li', e.estado === 'actual' ? { class: 'actual' } : {},
+      el('span', { class: 'que' }, `${e.fecha} · ${e.titulo}`, el('span', { class: 'gris' }, e.detalle)),
+      derecha));
+  }
+  caja.append(lista);
+  return caja;
+}
 function pintarHoyExtras() {
   const out = [];
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
   if (vivoInfo.hay || mercadosEl.childElementCount > 0) {
     const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
     out.push(...pliegue('envivo', 'En vivo', 'lo que está en vivo', () => [mercadosEl], { label: lblVivo, resumen: vivoInfo.alerta }));
+  }
+  if (plataHL || grafAhora) {
+    const escInfo = datosEscalaObjetivos();
+    const escRes = escInfo.actual.promReal != null
+      ? `${escInfo.actual.titulo} (${escInfo.actual.fecha}): ${usd(escInfo.actual.promReal)}/día vs meta +${escInfo.actual.metaDia}`
+      : `${escInfo.actual.titulo} (${escInfo.actual.fecha}): meta +${escInfo.actual.metaDia} USD/día`;
+    out.push(...pliegue('escala', 'Escala de objetivos', 'escala de objetivos', () => [bloqueEscalaObjetivos()], { label: 'Escala de objetivos', resumen: escRes }));
   }
   if (grafAhora) {
     const esTodo = !!(cajaDe(N.dato) && plataHL);
