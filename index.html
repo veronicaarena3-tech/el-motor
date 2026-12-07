@@ -1083,7 +1083,7 @@ function cuentas() {
   // de los topes («fr», fresco y de hoy), los dos números son los suyos: lo que ganan o pierden los programas operando, que no
   // se mueve con plata que entra ni con plata en viaje; son también los que hacen frenar. La caja queda para «la plata por
   // lugar», y si se aparta del freno en más de 3 (lo que el freno no acomoda solo), se dice arriba: no es ganancia.
-  const fz = frenoDe(n);
+  const fz = frenoDeHoy(n);
   let porCaja = null, enViaje = 0;
   if (fz) {
     porCaja = caja ? total : null;
@@ -1091,6 +1091,7 @@ function cuentas() {
     if (porCaja != null) enViaje = porCaja - total;
     avisos.length = 0;   // lo de la base de las 00:00, los lugares sin dato y los precios cambian la caja, no estos números
     if (!N.fresco && N.recibido) avisos.push(`Lo de los otros lugares es de ${cuandoEs(N.recibido)}: ${C.pc === 'callada' ? NADIE : 'le estoy preguntando ' + aQuien(C.nube)}.`.replace('de el ', 'del '));
+    else if (!fz.fresco) avisos.push(`Dato de ${cuandoEs(fz.t)}: actualizando…`);
     if (Math.abs(enViaje) > 3) avisos.push(enViaje > 0 ? `ℹ ${usd(enViaje)} en viaje (no es ganancia)` : `ℹ ${usd(enViaje)} en viaje (no es pérdida)`);
   }
   // «Quedan»: lo que falta para el tope total, todos los lugares sumados. El tope de hoy de Hyperliquid: el del día, salvo que
@@ -1653,13 +1654,20 @@ document.addEventListener('touchstart', () => {}, { passive: true });   // para 
 // retiros. Suena una vez por cada dólar entero nuevo del día (se recuerda en el teléfono: «dolar2»; a las 00:00 vuelve a 0), con
 // un dato de hoy y de hace menos de 10 minutos. Sin ese dato no suena: no vuelve a contar sólo Hyperliquid (serían dos cuentas
 // distintas y podría sonar dos veces por el mismo dólar). Lo mismo queda escrito arriba (el sonido nunca es la única señal).
-const FRENO_FRESCO_MS = 10 * 60000;
+const FRENO_FRESCO_MS = 30 * 60000;   // sólo para la página (no afecta al freno real del servidor)
 function frenoDe(n) {
   const f = n && Array.isArray(n.fr) ? n.fr : null;
   if (!f || f.length < 4 || ![0, 1, 2].every((i) => typeof f[i] === 'number' && Number.isFinite(f[i])) || !(f[3] > 0)) return null;
   const t = f[3] * 1000;
   if (Date.now() - t > FRENO_FRESCO_MS || t - Date.now() > 5 * 60000 || diaDe(t) !== diaDe(Date.now())) return null;
   return { op: f[0], dia: f[1], total: f[2], t, fd: !!((f[4] | 0) & 1), ft: !!((f[4] | 0) & 2) };
+}
+function frenoDeHoy(n) {
+  const f = n && Array.isArray(n.fr) ? n.fr : null;
+  if (!f || f.length < 4 || ![0, 1, 2].every((i) => typeof f[i] === 'number' && Number.isFinite(f[i])) || !(f[3] > 0)) return null;
+  const t = f[3] * 1000;
+  if (t - Date.now() > 5 * 60000 || diaDe(t) !== diaDe(Date.now())) return null;
+  return { op: f[0], dia: f[1], total: f[2], t, fd: !!((f[4] | 0) & 1), ft: !!((f[4] | 0) & 2), fresco: Date.now() - t <= FRENO_FRESCO_MS };
 }
 let campana = null;   // { dia, nivel, cuando }: hasta qué dólar llegó hoy y a qué hora (lo de «dolar2», también sin almacenamiento)
 function campanaTodo() {
