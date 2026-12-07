@@ -295,6 +295,7 @@ form.cuenta button { margin-top: 12px; width: 100%; min-height: 88px; font-size:
 .cofre-bar-pista { width: 100%; height: 8px; background: var(--barra-fondo); border-radius: 999px; overflow: hidden; margin-top: 5px; }
 .cofre-bar-lleno { height: 100%; background: var(--cab-borde); border-radius: 999px; }
 .cofre-bar-lleno.gana { background: var(--verde); }
+.cofre-bar-pista.pierde { border: 1px solid var(--rojo); }
 .cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .col .mas, .col .menos { display: flex; flex-direction: column; align-items: center; width: 100%; }
@@ -920,7 +921,7 @@ function tarjetaMirado(n) {
 // la plata por lugar» / «Cerrar la plata por lugar»), y un segundo toque seguido sobre el mismo no lo vuelve a cerrar (regla
 // de diseño 4). «titulo» es el nombre del tema (lo usan las pruebas); «frase», lo que va después del verbo; «resumen», una
 // línea chica debajo mientras está cerrado; «adentro», sin marco propio (va dentro de una tarjeta).
-const abiertos = new Set(['totalplata', 'envivo']), pliegueToque = new Map();
+const abiertos = new Set(['totalplata']), pliegueToque = new Map();
 function pliegue(clave, titulo, frase, cuerpo, { resumen = '', adentro = false, clase = '', label = '' } = {}) {
   const abierto = abiertos.has(clave);
   const textoBtn = label ? (abierto ? 'Cerrar ' + label : label) : ((abierto ? 'Cerrar ' : 'Ver ') + frase);
@@ -1246,28 +1247,41 @@ function bloqueEscalaObjetivos() {
   }
   svg.append(defs);
 
-  const gFondo = sv('g', { fill: 'var(--barra-fondo)', stroke: 'var(--suave)', 'stroke-width': 1.5 });
+  const rojoIdx = (i) => etapas[i].promReal != null && etapas[i].promReal < -0.005;
+  const estBase = (i) => (rojoIdx(i)
+    ? { fill: 'var(--rojo-fondo)', stroke: 'var(--rojo)', 'stroke-width': 1.5 }
+    : { fill: 'var(--barra-fondo)', stroke: 'var(--suave)', 'stroke-width': 1.5 });
+
   // 1 Base fondo
-  gFondo.append(
+  const f1 = sv('g', estBase(0));
+  f1.append(
     sv('rect', { x: 64, y: 166, width: 212, height: 15, rx: 4 }),
     sv('rect', { x: 74, y: 181, width: 32, height: 12, rx: 4 }),
     sv('rect', { x: 234, y: 181, width: 32, height: 12, rx: 4 }));
+  svg.append(f1);
   // 5 Tapa y rayos fondo
-  gFondo.append(
+  const f5 = sv('g', estBase(4));
+  f5.append(
     sv('path', { d: 'M70,104 L70,84 Q70,52 170,52 Q270,52 270,84 L270,104 Z' }),
     sv('circle', { cx: 170, cy: 36, r: 9 }),
     sv('circle', { cx: 146, cy: 42, r: 7 }),
     sv('circle', { cx: 194, cy: 42, r: 7 }));
+  svg.append(f5);
   // 2 Cuerpo fondo
-  gFondo.append(sv('rect', { x: 72, y: 108, width: 196, height: 58, rx: 5 }));
+  const f2 = sv('g', estBase(1));
+  f2.append(sv('rect', { x: 72, y: 108, width: 196, height: 58, rx: 5 }));
+  svg.append(f2);
   // 3 Herrajes fondo
-  gFondo.append(
+  const f3 = sv('g', estBase(2));
+  f3.append(
     sv('rect', { x: 96, y: 60, width: 18, height: 106, rx: 3 }),
     sv('rect', { x: 226, y: 60, width: 18, height: 106, rx: 3 }),
     sv('rect', { x: 68, y: 101, width: 204, height: 11, rx: 3 }));
+  svg.append(f3);
   // 4 Cerradura fondo
-  gFondo.append(sv('path', { d: 'M150,97 L190,97 L190,122 Q170,140 150,122 Z' }));
-  svg.append(gFondo);
+  const f4 = sv('g', estBase(3));
+  f4.append(sv('path', { d: 'M150,97 L190,97 L190,122 Q170,140 150,122 Z' }));
+  svg.append(f4);
 
   // Partes rellenas en oro según su porcentaje clip
   const gBase = sv('g', { 'clip-path': 'url(#cofreClip1)', fill: 'url(#cofreOro)', stroke: '#78350f', 'stroke-width': 1.5 });
@@ -1328,27 +1342,30 @@ function bloqueEscalaObjetivos() {
   const fC = Math.round(13 * U * 10) / 10;
   for (const c of callouts) {
     const st = etapas[c.idx];
+    const esRojo = rojoIdx(c.idx);
     const lx2 = c.align === 'start' ? 52 : 284;
     svg.append(
-      sv('line', { x1: lx2, y1: c.y - 4, x2: c.tx, y2: c.ty, stroke: st.pct > 0 ? 'var(--cab-borde)' : 'var(--eje)', 'stroke-width': 1.2, 'stroke-dasharray': st.pct > 0 ? '' : '2 2' }),
-      sv('text', { x: c.x, y: c.y, 'text-anchor': c.align, 'font-size': fC, 'font-weight': st.estado === 'actual' ? '700' : '600', fill: st.pct > 0 ? 'var(--texto)' : 'var(--suave)' }, `${st.num}· ${st.pct}%`));
+      sv('line', { x1: lx2, y1: c.y - 4, x2: c.tx, y2: c.ty, stroke: esRojo ? 'var(--rojo)' : st.pct > 0 ? 'var(--cab-borde)' : 'var(--eje)', 'stroke-width': 1.2, 'stroke-dasharray': st.pct > 0 || esRojo ? '' : '2 2' }),
+      sv('text', { x: c.x, y: c.y, 'text-anchor': c.align, 'font-size': fC, 'font-weight': st.estado === 'actual' ? '700' : '600', fill: esRojo ? 'var(--rojo)' : st.pct > 0 ? 'var(--texto)' : 'var(--suave)' }, `${st.num}· ${st.pct}%`));
   }
   svg.setAttribute('aria-label', `Cofre de oro al ${pctTotal} por ciento total, dividido en 5 etapas.`);
   card.append(svg);
 
   const lista = el('ul', { class: 'ops cofre-lista' });
   for (const e of etapas) {
+    const esRojo = e.promReal != null && e.promReal < -0.005;
+    const subDer = e.estado === 'hecha' ? (e.pct >= 100 ? 'cumplida ✔' : 'faltó meta') : `${e.dias}d`;
     const der = e.promReal != null
       ? el('div', { class: 'der' },
           el('span', { class: 'res ' + clase(e.promReal) }, `${e.pct} %`),
-          el('span', { class: 'gris' }, `${usd(e.promReal)}/d · ${e.dias}d`))
+          el('span', { class: 'gris' }, `${usd(e.promReal)}/d · ${subDer}`))
       : el('div', { class: 'der' },
           el('span', { class: 'res abrio' }, `${e.pct} %`),
           el('span', { class: 'gris' }, 'Próxima'));
     lista.append(el('li', e.estado === 'actual' ? { class: 'actual' } : {},
       el('span', { class: 'que' }, `${e.num}. ${e.parte} · ${e.fecha}`, el('span', { class: 'gris' }, `${e.titulo} · ${e.detalle}`)),
       der,
-      el('div', { class: 'cofre-bar-pista', 'aria-hidden': 'true' },
+      el('div', { class: 'cofre-bar-pista' + (esRojo ? ' pierde' : ''), 'aria-hidden': 'true' },
         el('div', { class: 'cofre-bar-lleno' + (e.pct >= 100 ? ' gana' : ''), style: `width:${e.pct}%` }))));
   }
   card.append(lista);
@@ -1364,7 +1381,7 @@ function pintarHoyExtras() {
   }
   if (grafAhora) {
     const esTodo = !!(cajaDe(N.dato) && plataHL);
-    const titGraf = esTodo ? 'Ganancia por día' : 'Ganancia por día en Hyperliquid';
+    const titGraf = 'Ganancia por día';
     if (!abiertos.has('grafdia')) grafMotor = esTodo ? { nota: '' } : null;
     out.push(...pliegue('grafdia', 'Ganancia por día', 'ganancia por día', () => [grafico(grafAhora.dias, grafAhora.hoy, grafAhora.abierta, grafAhora.cuenta)], { label: titGraf }));
   }
@@ -2424,7 +2441,7 @@ function pintarOps() {
     const suma = ver.reduce((s, x) => s + x.neto, 0);
     lista.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, ver.length === 1 ? 'Esta operación' : `Total (${ver.length})`), resEl(suma)));
   }
-  const partes = [el('h2', {}, 'Últimas cerradas')];
+  const partes = [];
   if (porLugar.size >= 2) {
     const resumenFiltro = filtroOps === 'todas' ? `Todas (${todas.length})` : `${filtroOps} (${filtradas.length})`;
     const mkFiltro = (clave, texto, cl = '') => {
@@ -2449,7 +2466,9 @@ function pintarOps() {
       return [la];
     }, { label: `Días anteriores (${diasAntOps.length})` })));
   }
-  opsEl.replaceChildren(...partes);
+  const sumaHoy = deHoyOps.reduce((s, x) => s + x.neto, 0);
+  const resumenOps = deHoyOps.length ? `Hoy: ${deHoyOps.length} ${deHoyOps.length === 1 ? 'operación' : 'operaciones'} · ${usd(sumaHoy)}` : 'Hoy todavía no cerró ninguna';
+  opsEl.replaceChildren(el('div', { class: 'pliegues' }, ...pliegue('ultimas', 'Últimas operaciones', 'las últimas operaciones', () => partes, { label: 'Últimas operaciones', resumen: resumenOps })));
 }
 function pintarError(e) {
   if (CARA.cerrada) return;
