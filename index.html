@@ -278,19 +278,23 @@ form.cuenta button { margin-top: 12px; width: 100%; min-height: 88px; font-size:
 .gl-val { font-weight: 600; fill: var(--texto); font-variant-numeric: tabular-nums; }
 .gl-val.gana { fill: var(--verde); }
 .gl-val.pierde { fill: var(--rojo); }
-.escala-leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: var(--f15); color: var(--suave); margin: 0 6px 8px; }
-.escala-leyenda .item { display: inline-flex; align-items: center; gap: 6px; }
-.escala-leyenda .muestra { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--verde); }
-.escala-leyenda .muestra.meta { border-top: 2px dashed var(--suave); }
-.escala-meta-linea { stroke: var(--suave); stroke-width: 2; stroke-dasharray: 5 4; fill: none; }
-.escala-meta-pto { fill: var(--tarjeta); stroke: var(--suave); stroke-width: 2; }
-.escala-real-linea { stroke: var(--verde); stroke-width: 3; fill: none; stroke-linejoin: round; stroke-linecap: round; }
-.escala-real-linea.pierde { stroke: var(--rojo); }
-.escala-lista { margin-top: 8px; border: 0; border-radius: 0; background: none; }
-.escala-lista li { padding: 9px 4px; align-items: center; }
-.escala-lista .que { color: var(--texto); }
-.escala-lista .que .gris { display: block; font-size: var(--f15); color: var(--suave); font-weight: 400; }
-.escala-lista li.actual { background: var(--gris-fondo); border-radius: 10px; padding: 9px 8px; }
+.cofre-card { margin: 10px 0 12px; padding: 12px; }
+.cofre-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 4px; }
+.cofre-tit { font-size: var(--f17); font-weight: 700; color: var(--texto); margin: 0; }
+.cofre-pill { background: var(--ambar-fondo); color: var(--ambar); border: 1px solid var(--cab-borde); border-radius: 999px; padding: 3px 10px; font-size: var(--f15); font-weight: 700; white-space: nowrap; }
+.cofre-sub { font-size: var(--f15); color: var(--suave); margin: 2px 0 6px; line-height: 1.35; }
+.cofre-svg { display: block; width: 100%; max-width: 340px; height: auto; margin: 4px auto 8px; overflow: visible; }
+.cofre-svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; }
+.cofre-lista { margin-top: 6px; border: 0; border-radius: 0; background: none; }
+.cofre-lista li { padding: 9px 4px; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.cofre-lista .que { flex: 1 1 11em; min-width: 0; color: var(--texto); }
+.cofre-lista .que .gris { display: block; font-size: var(--f15); color: var(--suave); font-weight: 400; }
+.cofre-lista .der { text-align: right; margin-left: auto; }
+.cofre-lista .der .gris { display: block; font-size: var(--f15); color: var(--suave); font-weight: 400; }
+.cofre-lista li.actual { background: var(--gris-fondo); border-radius: 10px; padding: 9px 8px; }
+.cofre-bar-pista { width: 100%; height: 8px; background: var(--barra-fondo); border-radius: 999px; overflow: hidden; margin-top: 5px; }
+.cofre-bar-lleno { height: 100%; background: var(--cab-borde); border-radius: 999px; }
+.cofre-bar-lleno.gana { background: var(--verde); }
 .cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .col .mas, .col .menos { display: flex; flex-direction: column; align-items: center; width: 100%; }
@@ -1164,11 +1168,11 @@ function bloqueTotalYPlata() {
 }
 let vivoInfo = { hay: false, n: 0, alerta: '' };
 const ESCALA_OBJETIVOS = [
-  { id: 'e1', fecha: '07/12', inicio: '2026-12-07', fin: '2026-12-09', titulo: 'Etapa 1', detalle: 'Meta 10–20 USD/día (3 días)', metaDia: 15 },
-  { id: 'e2', fecha: '10/12', inicio: '2026-12-10', fin: '2026-12-12', titulo: 'Etapa 2', detalle: '+1.000 USD con OK · 20–30 USD/día', metaDia: 25 },
-  { id: 'e3', fecha: '13/12', inicio: '2026-12-13', fin: '2026-12-31', titulo: 'Etapa 3', detalle: 'Hasta 4.000 USD · 30–40 USD/día', metaDia: 35 },
-  { id: 'e4', fecha: 'Mes 10', inicio: '2027-01-01', fin: '2027-10-07', titulo: 'Etapa 4', detalle: 'Reinvertir 100 % · retiro 1.000 + int.', metaDia: 80 },
-  { id: 'e5', fecha: 'Meta', inicio: '2027-10-08', fin: '2099-12-31', titulo: '100/día', detalle: 'Promedio diario solo', metaDia: 100 },
+  { id: 'e1', num: 1, parte: 'Base del cofre', fecha: '07/12', inicio: '2026-12-07', fin: '2026-12-09', titulo: 'Etapa 1', detalle: 'Meta 10–20 USD/día (3 días)', metaDia: 15 },
+  { id: 'e2', num: 2, parte: 'Cuerpo del cofre', fecha: '10/12', inicio: '2026-12-10', fin: '2026-12-12', titulo: 'Etapa 2', detalle: '+1.000 USD con OK · 20–30 USD/día', metaDia: 25 },
+  { id: 'e3', num: 3, parte: 'Herrajes de oro', fecha: '13/12', inicio: '2026-12-13', fin: '2026-12-31', titulo: 'Etapa 3', detalle: 'Hasta 4.000 USD · 30–40 USD/día', metaDia: 35 },
+  { id: 'e4', num: 4, parte: 'Cerradura real', fecha: 'Mes 10', inicio: '2027-01-01', fin: '2027-10-07', titulo: 'Etapa 4', detalle: 'Reinvertir 100 % · retiro 1.000 + int.', metaDia: 80 },
+  { id: 'e5', num: 5, parte: 'Tapa y tesoro', fecha: 'Meta', inicio: '2027-10-08', fin: '2099-12-31', titulo: '100/día', detalle: 'Promedio diario solo', metaDia: 100 },
 ];
 function datosEscalaObjetivos() {
   const hoyDia = grafAhora?.hoy || diaDe(Date.now());
@@ -1191,7 +1195,7 @@ function datosEscalaObjetivos() {
   }
   const etapas = ESCALA_OBJETIVOS.map((m) => {
     const estado = hoyDia > m.fin ? 'hecha' : hoyDia >= m.inicio ? 'actual' : 'proxima';
-    if (estado === 'proxima') return { ...m, estado, dias: 0, promReal: null };
+    if (estado === 'proxima') return { ...m, estado, dias: 0, promReal: null, pct: 0 };
     const tope = hoyDia < m.fin ? hoyDia : m.fin;
     let suma = 0, dias = 0;
     for (let t = inicioDe(m.inicio); t <= inicioDe(tope); t += 86400e3) {
@@ -1199,85 +1203,164 @@ function datosEscalaObjetivos() {
       if (porDia.has(d)) { suma += porDia.get(d); dias++; }
     }
     const promReal = dias > 0 ? suma / dias : null;
-    return { ...m, estado, dias, promReal };
+    const pct = promReal != null ? Math.max(0, Math.min(100, Math.round((promReal / m.metaDia) * 100))) : 0;
+    return { ...m, estado, dias, promReal, pct };
   });
+  const pctTotal = Math.round(etapas.reduce((s, e) => s + e.pct, 0) / etapas.length);
   const actual = etapas.find((e) => e.estado === 'actual') || etapas[0];
-  return { etapas, hoyDia, actual };
+  return { etapas, hoyDia, actual, pctTotal };
 }
 function bloqueEscalaObjetivos() {
-  const { etapas, actual } = datosEscalaObjetivos();
-  const caja = el('div', { class: 'graf' });
+  const { etapas, actual, pctTotal } = datosEscalaObjetivos();
+  const card = el('section', { class: 'tarjeta cofre-card', 'aria-label': 'Escala de objetivos · Cofre de oro' });
   const resumenReal = actual.promReal != null ? `promedio real ${usd(actual.promReal)}/día` : 'midiendo el arranque de hoy';
-  caja.append(
-    el('p', { class: 'sub' }, `${actual.titulo} (${actual.fecha}): ${resumenReal}`),
-    el('div', { class: 'escala-leyenda' },
-      el('span', { class: 'item' }, el('span', { class: 'muestra meta', 'aria-hidden': 'true' }), 'Objetivo USD/día'),
-      el('span', { class: 'item' }, el('span', { class: 'muestra', 'aria-hidden': 'true' }), 'Logrado real')));
+  card.append(
+    el('div', { class: 'cofre-head' },
+      el('h2', { class: 'cofre-tit' }, 'Cofre de oro · Escala de objetivos'),
+      el('span', { class: 'cofre-pill' }, `Total ${pctTotal} %`)),
+    el('p', { class: 'cofre-sub' }, `${actual.parte} (${actual.titulo} · ${actual.fecha}): ${resumenReal} vs meta +${actual.metaDia} USD/día`));
 
-  const ancho = Math.max(200, Math.min(540, app.clientWidth || 328) - 24);
-  const W = Math.round(ancho);
-  const fsz = Math.round(13 * U * 10) / 10;
-  const topPad = Math.ceil(fsz * 1.9) + 8, plotH = Math.round(112 + 14 * U), botPad = Math.ceil(fsz * 2.8) + 8, H = topPad + plotH + botPad;
-  const valsReal = etapas.map((e) => e.promReal).filter((v) => v != null);
-  const lo = Math.min(0, ...(valsReal.length ? valsReal : [0])), hi = 105;
-  const xDe = (i) => ((i + 0.5) * W) / etapas.length;
-  const yDe = (v) => topPad + plotH * ((hi - v) / (hi - lo));
-  const fmtDia = (v) => (v <= -0.05 ? '−' : '+') + Math.abs(v).toLocaleString('es-AR', { maximumFractionDigits: Math.abs(v) >= 10 ? 0 : 1 });
+  const svg = sv('svg', { class: 'cofre-svg', viewBox: '0 0 340 212', width: 340, height: 212, role: 'img' });
+  const defs = sv('defs');
+  const mkGrad = (id, stops) => {
+    const g = sv('linearGradient', { id, x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
+    for (const [off, col] of stops) g.append(sv('stop', { offset: off, 'stop-color': col }));
+    defs.append(g);
+  };
+  mkGrad('cofreOro', [['0%', '#fff0a8'], ['45%', '#eab308'], ['100%', '#a16207']]);
+  mkGrad('cofreMadera', [['0%', '#e8b954'], ['55%', '#b7791f'], ['100%', '#744210']]);
 
-  const svg = sv('svg', { class: 'graf-linea-svg', viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img' });
-  svg.append(sv('line', { class: 'gl-cero', x1: 0, x2: W, y1: yDe(0).toFixed(1), y2: yDe(0).toFixed(1) }));
-  svg.append(sv('line', { class: 'gl-cero', x1: 0, x2: W, y1: yDe(100).toFixed(1), y2: yDe(100).toFixed(1) }));
-  svg.append(sv('path', { class: 'escala-meta-linea', d: etapas.map((e, i) => `${i ? 'L' : 'M'}${xDe(i).toFixed(1)},${yDe(e.metaDia).toFixed(1)}`).join(' ') }));
+  const zonas = [
+    { idx: 0, bottom: 194, height: 28 },   // 1: Base
+    { idx: 1, bottom: 166, height: 58 },   // 2: Cuerpo
+    { idx: 2, bottom: 168, height: 108 },  // 3: Herrajes
+    { idx: 3, bottom: 140, height: 44 },   // 4: Cerradura
+    { idx: 4, bottom: 104, height: 86 },   // 5: Tapa y tesoro
+  ];
+  for (const z of zonas) {
+    const p = etapas[z.idx].pct / 100;
+    const h = z.height * p;
+    const cp = sv('clipPath', { id: `cofreClip${z.idx + 1}` });
+    cp.append(sv('rect', { x: 40, y: (z.bottom - h).toFixed(2), width: 260, height: h.toFixed(2) }));
+    defs.append(cp);
+  }
+  svg.append(defs);
 
-  const reales = etapas.map((e, i) => (e.promReal != null ? { i, ...e } : null)).filter(Boolean);
-  if (reales.length >= 2) {
-    const ult = reales[reales.length - 1];
-    svg.append(sv('path', { class: 'escala-real-linea' + (ult.promReal < -0.005 ? ' pierde' : ''), d: reales.map((e, idx) => `${idx ? 'L' : 'M'}${xDe(e.i).toFixed(1)},${yDe(e.promReal).toFixed(1)}`).join(' ') }));
+  const gFondo = sv('g', { fill: 'var(--barra-fondo)', stroke: 'var(--suave)', 'stroke-width': 1.5 });
+  // 1 Base fondo
+  gFondo.append(
+    sv('rect', { x: 64, y: 166, width: 212, height: 15, rx: 4 }),
+    sv('rect', { x: 74, y: 181, width: 32, height: 12, rx: 4 }),
+    sv('rect', { x: 234, y: 181, width: 32, height: 12, rx: 4 }));
+  // 5 Tapa y rayos fondo
+  gFondo.append(
+    sv('path', { d: 'M70,104 L70,84 Q70,52 170,52 Q270,52 270,84 L270,104 Z' }),
+    sv('circle', { cx: 170, cy: 36, r: 9 }),
+    sv('circle', { cx: 146, cy: 42, r: 7 }),
+    sv('circle', { cx: 194, cy: 42, r: 7 }));
+  // 2 Cuerpo fondo
+  gFondo.append(sv('rect', { x: 72, y: 108, width: 196, height: 58, rx: 5 }));
+  // 3 Herrajes fondo
+  gFondo.append(
+    sv('rect', { x: 96, y: 60, width: 18, height: 106, rx: 3 }),
+    sv('rect', { x: 226, y: 60, width: 18, height: 106, rx: 3 }),
+    sv('rect', { x: 68, y: 101, width: 204, height: 11, rx: 3 }));
+  // 4 Cerradura fondo
+  gFondo.append(sv('path', { d: 'M150,97 L190,97 L190,122 Q170,140 150,122 Z' }));
+  svg.append(gFondo);
+
+  // Partes rellenas en oro según su porcentaje clip
+  const gBase = sv('g', { 'clip-path': 'url(#cofreClip1)', fill: 'url(#cofreOro)', stroke: '#78350f', 'stroke-width': 1.5 });
+  gBase.append(
+    sv('rect', { x: 64, y: 166, width: 212, height: 15, rx: 4 }),
+    sv('rect', { x: 74, y: 181, width: 32, height: 12, rx: 4 }),
+    sv('rect', { x: 234, y: 181, width: 32, height: 12, rx: 4 }));
+  svg.append(gBase);
+
+  const gTapa = sv('g', { 'clip-path': 'url(#cofreClip5)' });
+  gTapa.append(
+    sv('circle', { cx: 170, cy: 36, r: 9, fill: 'url(#cofreOro)', stroke: '#78350f', 'stroke-width': 1.5 }),
+    sv('circle', { cx: 146, cy: 42, r: 7, fill: 'url(#cofreOro)', stroke: '#78350f', 'stroke-width': 1.5 }),
+    sv('circle', { cx: 194, cy: 42, r: 7, fill: 'url(#cofreOro)', stroke: '#78350f', 'stroke-width': 1.5 }),
+    sv('line', { x1: 170, y1: 18, x2: 170, y2: 24, stroke: '#d97706', 'stroke-width': 2.2, 'stroke-linecap': 'round' }),
+    sv('line', { x1: 132, y1: 25, x2: 138, y2: 31, stroke: '#d97706', 'stroke-width': 2.2, 'stroke-linecap': 'round' }),
+    sv('line', { x1: 208, y1: 25, x2: 202, y2: 31, stroke: '#d97706', 'stroke-width': 2.2, 'stroke-linecap': 'round' }),
+    sv('path', { d: 'M70,104 L70,84 Q70,52 170,52 Q270,52 270,84 L270,104 Z', fill: 'url(#cofreMadera)', stroke: '#78350f', 'stroke-width': 1.5 }));
+  svg.append(gTapa);
+
+  const gCuerpo = sv('g', { 'clip-path': 'url(#cofreClip2)' });
+  gCuerpo.append(
+    sv('rect', { x: 72, y: 108, width: 196, height: 58, rx: 5, fill: 'url(#cofreMadera)', stroke: '#78350f', 'stroke-width': 1.5 }),
+    sv('line', { x1: 74, y1: 128, x2: 266, y2: 128, stroke: '#78350f', 'stroke-width': 1 }),
+    sv('line', { x1: 74, y1: 147, x2: 266, y2: 147, stroke: '#78350f', 'stroke-width': 1 }));
+  svg.append(gCuerpo);
+
+  const gHerrajes = sv('g', { 'clip-path': 'url(#cofreClip3)', fill: 'url(#cofreOro)', stroke: '#78350f', 'stroke-width': 1.4 });
+  gHerrajes.append(
+    sv('rect', { x: 96, y: 60, width: 18, height: 106, rx: 3 }),
+    sv('rect', { x: 226, y: 60, width: 18, height: 106, rx: 3 }),
+    sv('rect', { x: 68, y: 101, width: 204, height: 11, rx: 3 }));
+  for (const cy of [74, 134, 156]) {
+    gHerrajes.append(sv('circle', { cx: 105, cy, r: 2.3, fill: '#78350f' }), sv('circle', { cx: 235, cy, r: 2.3, fill: '#78350f' }));
+  }
+  svg.append(gHerrajes);
+
+  const gLock = sv('g', { 'clip-path': 'url(#cofreClip4)' });
+  gLock.append(
+    sv('path', { d: 'M150,97 L190,97 L190,122 Q170,140 150,122 Z', fill: 'url(#cofreOro)', stroke: '#78350f', 'stroke-width': 1.6 }),
+    sv('circle', { cx: 170, cy: 112, r: 4, fill: '#451a03' }),
+    sv('path', { d: 'M167.5,114 L172.5,114 L173.5,124 L166.5,124 Z', fill: '#451a03' }));
+  svg.append(gLock);
+
+  // Cerradura hueco visible siempre en gris suave si falta llenar
+  if (etapas[3].pct < 50) {
+    svg.append(sv('circle', { cx: 170, cy: 112, r: 3.5, fill: 'var(--suave)' }));
   }
 
-  for (let i = 0; i < etapas.length; i++) {
-    const e = etapas[i], px = xDe(i), pyMeta = yDe(e.metaDia);
-    svg.append(sv('circle', { class: 'escala-meta-pto', cx: px.toFixed(1), cy: pyMeta.toFixed(1), r: 4.5 }));
-    const lblMeta = '+' + e.metaDia;
-    const lx = Math.min(W - 22, Math.max(22, px));
-    svg.append(sv('text', { class: 'gl-val', x: lx.toFixed(1), y: Math.max(fsz + 2, pyMeta - 9).toFixed(1), 'text-anchor': 'middle', 'font-size': fsz }, lblMeta));
-    if (e.promReal != null) {
-      const pyReal = yDe(e.promReal), gana = e.promReal >= -0.005, cls = gana ? 'gana' : 'pierde';
-      if (e.estado === 'actual') svg.append(sv('circle', { class: 'gl-aro', cx: px.toFixed(1), cy: pyReal.toFixed(1), r: 8.5 }));
-      svg.append(sv('circle', { class: 'gl-punto ' + cls, cx: px.toFixed(1), cy: pyReal.toFixed(1), r: 5.5 }));
-      const lyReal = Math.abs(pyReal - pyMeta) < fsz * 1.9 ? Math.min(topPad + plotH + fsz + 2, Math.max(pyMeta, pyReal) + fsz + 10) : pyReal + (gana ? -9 : fsz + 9);
-      svg.append(sv('text', { class: 'gl-val ' + cls, x: lx.toFixed(1), y: Math.max(fsz + 2, lyReal).toFixed(1), 'text-anchor': 'middle', 'font-size': fsz }, fmtDia(e.promReal)));
-    }
-    svg.append(sv('text', { x: px.toFixed(1), y: (H - 4).toFixed(1), 'text-anchor': 'middle', 'font-size': Math.round(12 * U * 10) / 10, fill: 'var(--suave)' }, e.fecha));
+  // Etiquetas limpias por parte (1 a 5) sin tapar el cofre
+  const callouts = [
+    { idx: 4, x: 6, y: 46, tx: 96, ty: 66, align: 'start' },
+    { idx: 2, x: 6, y: 112, tx: 68, ty: 107, align: 'start' },
+    { idx: 0, x: 6, y: 180, tx: 64, ty: 176, align: 'start' },
+    { idx: 3, x: 334, y: 84, tx: 192, ty: 112, align: 'end' },
+    { idx: 1, x: 334, y: 148, tx: 268, ty: 144, align: 'end' },
+  ];
+  const fC = Math.round(13 * U * 10) / 10;
+  for (const c of callouts) {
+    const st = etapas[c.idx];
+    const lx2 = c.align === 'start' ? 52 : 284;
+    svg.append(
+      sv('line', { x1: lx2, y1: c.y - 4, x2: c.tx, y2: c.ty, stroke: st.pct > 0 ? 'var(--cab-borde)' : 'var(--eje)', 'stroke-width': 1.2, 'stroke-dasharray': st.pct > 0 ? '' : '2 2' }),
+      sv('text', { x: c.x, y: c.y, 'text-anchor': c.align, 'font-size': fC, 'font-weight': st.estado === 'actual' ? '700' : '600', fill: st.pct > 0 ? 'var(--texto)' : 'var(--suave)' }, `${st.num}· ${st.pct}%`));
   }
-  svg.setAttribute('aria-label', 'Escala de objetivos por etapa, meta y resultado real en dólares por día.');
-  caja.append(svg);
+  svg.setAttribute('aria-label', `Cofre de oro al ${pctTotal} por ciento total, dividido en 5 etapas.`);
+  card.append(svg);
 
-  const lista = el('ul', { class: 'ops escala-lista' });
+  const lista = el('ul', { class: 'ops cofre-lista' });
   for (const e of etapas) {
-    const derecha = e.promReal != null
-      ? el('span', { class: 'res ' + clase(e.promReal) }, `${usd(e.promReal)}/d (${e.dias}d)`)
-      : el('span', { class: 'res abrio' }, 'Próxima');
+    const der = e.promReal != null
+      ? el('div', { class: 'der' },
+          el('span', { class: 'res ' + clase(e.promReal) }, `${e.pct} %`),
+          el('span', { class: 'gris' }, `${usd(e.promReal)}/d · ${e.dias}d`))
+      : el('div', { class: 'der' },
+          el('span', { class: 'res abrio' }, `${e.pct} %`),
+          el('span', { class: 'gris' }, 'Próxima'));
     lista.append(el('li', e.estado === 'actual' ? { class: 'actual' } : {},
-      el('span', { class: 'que' }, `${e.fecha} · ${e.titulo}`, el('span', { class: 'gris' }, e.detalle)),
-      derecha));
+      el('span', { class: 'que' }, `${e.num}. ${e.parte} · ${e.fecha}`, el('span', { class: 'gris' }, `${e.titulo} · ${e.detalle}`)),
+      der,
+      el('div', { class: 'cofre-bar-pista', 'aria-hidden': 'true' },
+        el('div', { class: 'cofre-bar-lleno' + (e.pct >= 100 ? ' gana' : ''), style: `width:${e.pct}%` }))));
   }
-  caja.append(lista);
-  return caja;
+  card.append(lista);
+  return card;
 }
 function pintarHoyExtras() {
   const out = [];
+  if (plataHL || grafAhora) out.push(bloqueEscalaObjetivos());
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
   if (vivoInfo.hay || mercadosEl.childElementCount > 0) {
     const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
     out.push(...pliegue('envivo', 'En vivo', 'lo que está en vivo', () => [mercadosEl], { label: lblVivo, resumen: vivoInfo.alerta }));
-  }
-  if (plataHL || grafAhora) {
-    const escInfo = datosEscalaObjetivos();
-    const escRes = escInfo.actual.promReal != null
-      ? `${escInfo.actual.titulo} (${escInfo.actual.fecha}): ${usd(escInfo.actual.promReal)}/día vs meta +${escInfo.actual.metaDia}`
-      : `${escInfo.actual.titulo} (${escInfo.actual.fecha}): meta +${escInfo.actual.metaDia} USD/día`;
-    out.push(...pliegue('escala', 'Escala de objetivos', 'escala de objetivos', () => [bloqueEscalaObjetivos()], { label: 'Escala de objetivos', resumen: escRes }));
   }
   if (grafAhora) {
     const esTodo = !!(cajaDe(N.dato) && plataHL);
