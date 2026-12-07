@@ -2468,7 +2468,20 @@ function pintarOps() {
   }
   const sumaHoy = deHoyOps.reduce((s, x) => s + x.neto, 0);
   const resumenOps = deHoyOps.length ? `Hoy: ${deHoyOps.length} ${deHoyOps.length === 1 ? 'operación' : 'operaciones'} · ${usd(sumaHoy)}` : 'Hoy todavía no cerró ninguna';
-  opsEl.replaceChildren(el('div', { class: 'pliegues' }, ...pliegue('ultimas', 'Últimas operaciones', 'las últimas operaciones', () => partes, { label: 'Últimas operaciones', resumen: resumenOps })));
+  const abierta = OPS_CARA.desbloqueada && abiertos.has('ultimas');
+  const btnOps = el('button', {
+    class: 'pliegue',
+    type: 'button',
+    'aria-expanded': String(abierta),
+    'data-p': 'ultimas',
+    'data-t': 'Últimas operaciones',
+  },
+    el('span', { class: 'pal' },
+      abierta ? 'Cerrar Últimas operaciones' : '🔒 Últimas operaciones',
+      ...(!abierta ? [el('span', { class: 'resumen' }, OPS_CARA.esperando ? 'Esperando tu cara…' : (OPS_CARA.aviso || resumenOps))] : [])),
+    el('span', { class: 'flecha', 'aria-hidden': 'true' }, abierta ? '▴' : '▾'));
+  btnOps.addEventListener('click', abrirOpsConCara);
+  opsEl.replaceChildren(el('div', { class: 'pliegues' }, btnOps, ...(abierta ? [el('div', { class: 'pliegue-cuerpo' }, ...partes)] : [])));
 }
 function pintarError(e) {
   if (CARA.cerrada) return;
@@ -2536,6 +2549,36 @@ async function probarLlave(id) {
   const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(location.hostname)));
   if (rp.some((b, i) => b !== ad[i])) return false;
   return (ad[32] & 0x01) === 0x01 && (ad[32] & 0x04) === 0x04;
+}
+const CLAVE_CARA_OPS = 'cara_ops1';
+const OPS_CARA = { desbloqueada: false, esperando: false, aviso: '', toque: 0 };
+function leerLlaveOps() {
+  try { const g = JSON.parse(localStorage.getItem(CLAVE_CARA_OPS) || 'null'); if (g && typeof g.id === 'string' && /^[A-Za-z0-9_-]{16,}$/.test(g.id)) return g; } catch { /* */ }
+  return null;
+}
+function guardarLlaveOps(id) {
+  try { localStorage.setItem(CLAVE_CARA_OPS, JSON.stringify({ id, t: Date.now() })); } catch { /* */ }
+}
+function cerrarOpsCara(repintar = true) {
+  OPS_CARA.desbloqueada = false; OPS_CARA.aviso = ''; abiertos.delete('ultimas');
+  if (repintar) pintarOps();
+}
+async function abrirOpsConCara() {
+  if (OPS_CARA.esperando || Date.now() - OPS_CARA.toque < 700) return;
+  OPS_CARA.toque = Date.now();
+  if (OPS_CARA.desbloqueada && abiertos.has('ultimas')) { cerrarOpsCara(true); return; }
+  if (CARA.puede === false) { OPS_CARA.aviso = 'Este dispositivo no tiene reconocimiento facial para abrir esta sección.'; pintarOps(); return; }
+  const id = CARA.llave?.id || leerLlaveOps()?.id || null;
+  OPS_CARA.esperando = true; OPS_CARA.aviso = ''; pintarOps();
+  if (CARA.puede === null) CARA.puede = await puedeCara();
+  if (!CARA.puede) { OPS_CARA.esperando = false; OPS_CARA.aviso = 'Este dispositivo no tiene reconocimiento facial para abrir esta sección.'; pintarOps(); return; }
+  let bien = false;
+  if (id) { try { bien = await probarLlave(id); } catch { bien = false; } }
+  else { try { const nid = await crearLlave(); if (nid) { guardarLlaveOps(nid); bien = true; } } catch { bien = false; } }
+  OPS_CARA.esperando = false;
+  if (bien) { OPS_CARA.desbloqueada = true; OPS_CARA.aviso = ''; abiertos.add('ultimas'); }
+  else { OPS_CARA.desbloqueada = false; abiertos.delete('ultimas'); OPS_CARA.aviso = 'No te reconoció. Tocá de nuevo para abrir con tu cara.'; }
+  pintarOps();
 }
 // ---------- LA SESIÓN (01/12/2026 13:30) ----------
 // Ella, 13:13: «botón para dejar sesión iniciada aunque el celu se cierre». Protegida con su cara, la página la pedía al abrir
@@ -2742,8 +2785,8 @@ function hace(t) {
 function pintarFresco() {
   const hl = ultimoBien, canal = !!leerCanal(), otros = canal && N.dato ? (N.t || N.recibido) : 0;
   let t = '';
-  if (hl && otros) t = Math.abs(hl - otros) < 90000 ? `Actualizado ${hace(Math.min(hl, otros))}.` : `Hyperliquid, actualizado ${hace(hl)}; los otros lugares, ${hace(otros)}.`;
-  else if (hl) t = `${canal ? 'Hyperliquid, actualizado' : 'Actualizado'} ${hace(hl)}.`;
+  if (hl && otros) t = Math.abs(hl - otros) < 90000 ? `Actualizado ${hace(Math.min(hl, otros))}.` : `Actualizado ${hace(hl)}; otros lugares, ${hace(otros)}.`;
+  else if (hl) t = `Actualizado ${hace(hl)}.`;
   else if (otros) t = `Los otros lugares, actualizados ${hace(otros)}.`;
   if (t && canal && preguntando) t += ' Actualizando…';
   if (frescoEl.textContent !== t) frescoEl.textContent = t;
@@ -2789,14 +2832,14 @@ function arrancar() {
 // (02/12, AL DÍA) Al volver: refrescar() pide todo en el momento, aunque haya algo colgado de antes de irse. Lo mismo cuando el
 // iPhone la saca de su memoria («pageshow» con «persisted») y cuando toma el foco; si llegan juntos, pide una sola vez.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { CARA.oculta = ultimaOculta = Date.now(); if (CARA.llave && !CARA.cerrada && !sesionIniciada()) document.body.classList.add('tapado'); return; }
+  if (document.hidden) { cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); if (CARA.llave && !CARA.cerrada && !sesionIniciada()) document.body.classList.add('tapado'); return; }
   document.body.classList.remove('tapado');
   setTimeout(() => revisarVersion('volver'), 0);   // 01/12: si se publicó otra versión, se recarga sola («LA PÁGINA SE ACTUALIZA SOLA»)
   if (CARA.cerrada) return;
   if (CARA.llave && !sesionIniciada() && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) { cerrarConCara(); return; }
   refrescar('volver');
 });
-window.addEventListener('pagehide', () => { CARA.oculta = ultimaOculta = Date.now(); });
+window.addEventListener('pagehide', () => { cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); });
 window.addEventListener('pageshow', (e) => { if (e.persisted && CARA.llave && !sesionIniciada() && !CARA.cerrada && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) cerrarConCara(); if (e.persisted) { setTimeout(() => revisarVersion('volver'), 0); refrescar('volver'); } });
 window.addEventListener('focus', () => refrescar('volver'));
 setInterval(alDia, 10000);   // 02/12 (AL DÍA): cada 10 s, con la página a la vista
