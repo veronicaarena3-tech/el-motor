@@ -308,7 +308,7 @@ form.cuenta button { margin-top: 12px; width: 100%; min-height: 88px; font-size:
 .arb-sub { font-size: var(--f15); color: var(--suave); margin: 2px 0 6px; line-height: 1.35; }
 .arb-escena { position: relative; width: 100%; max-width: 340px; margin: 6px auto 6px; }
 .arb-svg { display: block; width: 100%; height: auto; overflow: visible; color: var(--texto); }
-.arb-bolsa-num { position: absolute; transform: translate(-50%, -50%); padding: 2px 9px; border-radius: 999px; font-size: var(--f17); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; border: 2px solid; background: var(--tarjeta); color: var(--texto); }
+.arb-bolsa-num { position: absolute; transform: translate(-50%, -50%); padding: 2px 10px; border-radius: 999px; font-size: var(--f17); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; border: 2px solid; background: var(--tarjeta); color: var(--texto); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); }
 .arb-bolsa-num.gana { background: var(--verde-fondo); color: var(--verde); border-color: var(--verde); }
 .arb-bolsa-num.pierde { background: var(--rojo-fondo); color: var(--rojo); border-color: var(--rojo); }
 .arb-bolsa-num.neutro { background: var(--gris-fondo); color: var(--texto); border-color: var(--borde); }
@@ -1296,6 +1296,8 @@ function bloqueEscalaObjetivos() {
     ? { fill: 'var(--rojo-fondo)', stroke: 'var(--rojo)', 'stroke-width': 1.5 }
     : { fill: 'var(--barra-fondo)', stroke: 'var(--suave)', 'stroke-width': 1.5 });
 
+  // Sombra de apoyo bajo el cofre y brillo suave en la tapa (regla de dibujos profesionales)
+  svg.append(sv('ellipse', { cx: 170, cy: 195, rx: 112, ry: 7, fill: 'currentColor', 'fill-opacity': 0.10 }));
   // 1 Base fondo
   const f1 = sv('g', estBase(0));
   f1.append(
@@ -1450,51 +1452,82 @@ function bloqueArbitrajeSoga() {
 
   const abiertaArb = abiertos.has('arbdet');
   const escena = el('div', { class: 'arb-escena' + (activo ? ' vivo' : '') });
-  const svg = sv('svg', { class: 'arb-svg', viewBox: '0 0 340 132', width: 340, height: 132, role: 'img', 'aria-label': 'Dos personitas tirando de una soga con una bolsa de monedas al centro' });
-  const trazo = !activo ? 'var(--suave)' : 'currentColor';
-  const bolsaFill = !activo ? 'var(--gris-fondo)' : descalzado ? 'var(--ambar-fondo)' : 'var(--verde-fondo)';
+  const svg = sv('svg', { class: 'arb-svg', viewBox: '0 0 340 142', width: 340, height: 142, role: 'img', 'aria-label': 'Dos personitas tirando de una soga trenzada con una bolsa de monedas en el centro' });
+  const adefs = sv('defs');
+  const mkG = (id, stops) => {
+    const g = sv('linearGradient', { id, x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
+    for (const [off, col] of stops) g.append(sv('stop', { offset: off, 'stop-color': col }));
+    adefs.append(g);
+  };
+  mkG('arbIzqG', activo ? [['0%', '#60a5fa'], ['100%', '#1d4ed8']] : [['0%', '#cbd5e1'], ['100%', '#94a3b8']]);
+  mkG('arbDerG', activo ? [['0%', '#fb923c'], ['100%', '#c2410c']] : [['0%', '#cbd5e1'], ['100%', '#94a3b8']]);
+  mkG('arbSogaG', activo ? [['0%', '#d97706'], ['100%', '#92400e']] : [['0%', '#94a3b8'], ['100%', '#64748b']]);
+  mkG('arbMonG', [['0%', '#fef08a'], ['55%', '#eab308'], ['100%', '#a16207']]);
+  mkG('arbBagG', !activo ? [['0%', '#f1f5f9'], ['100%', '#cbd5e1']] : descalzado ? [['0%', '#fef3c7'], ['100%', '#f59e0b']] : [['0%', '#dcfce7'], ['100%', '#4ade80']]);
+  svg.append(adefs);
+
+  const ink = !activo ? 'var(--suave)' : 'currentColor';
   const bolsaStroke = !activo ? 'var(--suave)' : descalzado ? 'var(--ambar)' : 'var(--verde)';
-  const bolsaPeso = { stroke: trazo, 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' };
+  const skin = activo ? '#fde68a' : '#e2e8f0';
 
-  // Marca fija de centro (x=170) para ver al instante si las dos patas estan parejas o si una se solto
+  // Sombras suaves de piso y marca fija de equilibrio al centro
   svg.append(
-    sv('line', { x1: 170, y1: 18, x2: 170, y2: 118, stroke: 'var(--eje)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }),
-    sv('polygon', { points: '170,118 164,127 176,127', fill: !activo ? 'var(--suave)' : descalzado ? 'var(--ambar)' : 'var(--verde)' }));
+    sv('ellipse', { cx: 38, cy: 103, rx: 22, ry: 4.5, fill: 'currentColor', 'fill-opacity': 0.10 }),
+    sv('ellipse', { cx: 302, cy: 103, rx: 22, ry: 4.5, fill: 'currentColor', 'fill-opacity': 0.10 }),
+    sv('ellipse', { cx, cy: 115, rx: 21, ry: 4, fill: 'currentColor', 'fill-opacity': 0.10 }),
+    sv('line', { x1: 170, y1: 16, x2: 170, y2: 124, stroke: 'var(--eje)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }),
+    sv('polygon', { points: '170,124 164,134 176,134', fill: !activo ? 'var(--suave)' : descalzado ? 'var(--ambar)' : 'var(--verde)' }));
 
-  // Soga: tensa horizontal si hay par real, curva floja si esta en espera
-  const ropeD = activo ? `M 64,46 L ${cx},46 L 276,46` : 'M 64,46 Q 170,64 276,46';
-  const ropeY = activo ? 46 : 55;
-  svg.append(sv('path', { d: ropeD, stroke: trazo, 'stroke-width': 3.5, 'stroke-linecap': 'round', fill: 'none' }));
+  // Soga trenzada con grosor, volumen y hebras
+  const ropeD = activo ? `M 64,54 L ${cx},54 L 276,54` : 'M 64,54 Q 170,71 276,54';
+  const ropeY = activo ? 54 : 62;
+  svg.append(
+    sv('path', { d: ropeD, stroke: ink, 'stroke-width': 7.5, 'stroke-linecap': 'round', fill: 'none' }),
+    sv('path', { d: ropeD, stroke: 'url(#arbSogaG)', 'stroke-width': 5, 'stroke-linecap': 'round', fill: 'none' }),
+    sv('path', { d: ropeD, stroke: '#fef3c7', 'stroke-opacity': activo ? 0.55 : 0.3, 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-dasharray': '4 7', fill: 'none' }));
 
-  // Pictograma simple izquierdo (compra / tira a la izquierda)
+  // Personaje izquierdo (postura firme inclinado hacia atras, buzo azul, calzado)
   const gIzq = sv('g', { class: 'arb-fig-izq' });
   gIzq.append(
-    sv('circle', { cx: 36, cy: 18, r: 9, ...bolsaPeso }),
-    sv('path', { d: 'M 36,27 L 30,54 M 33,36 L 64,46 M 30,54 L 18,84 M 30,54 L 44,84', ...bolsaPeso }));
+    sv('path', { d: 'M32,68 L20,98 M44,68 L54,98', stroke: ink, 'stroke-width': 5.5, 'stroke-linecap': 'round', fill: 'none' }),
+    sv('ellipse', { cx: 18, cy: 99, rx: 6, ry: 3.5, fill: ink }),
+    sv('ellipse', { cx: 56, cy: 99, rx: 6, ry: 3.5, fill: ink }),
+    sv('path', { d: 'M26,41 C22,42 21,69 27,71 L47,71 C51,69 49,42 41,41 Z', fill: 'url(#arbIzqG)', stroke: ink, 'stroke-width': 2, 'stroke-linejoin': 'round' }),
+    sv('path', { d: 'M42,46 L65,54', stroke: ink, 'stroke-width': 4.8, 'stroke-linecap': 'round', fill: 'none' }),
+    sv('circle', { cx: 65, cy: 54, r: 4, fill: skin, stroke: ink, 'stroke-width': 1.8 }),
+    sv('circle', { cx: 34, cy: 27, r: 11, fill: skin, stroke: ink, 'stroke-width': 2 }),
+    sv('circle', { cx: 38, cy: 25, r: 1.4, fill: ink }));
   svg.append(gIzq);
 
-  // Pictograma simple derecho (vende / tira a la derecha)
+  // Personaje derecho (postura firme inclinado hacia atras, buzo naranja, calzado)
   const gDer = sv('g', { class: 'arb-fig-der' });
   gDer.append(
-    sv('circle', { cx: 304, cy: 18, r: 9, ...bolsaPeso }),
-    sv('path', { d: 'M 304,27 L 310,54 M 307,36 L 276,46 M 310,54 L 296,84 M 310,54 L 322,84', ...bolsaPeso }));
+    sv('path', { d: 'M308,68 L320,98 M296,68 L286,98', stroke: ink, 'stroke-width': 5.5, 'stroke-linecap': 'round', fill: 'none' }),
+    sv('ellipse', { cx: 322, cy: 99, rx: 6, ry: 3.5, fill: ink }),
+    sv('ellipse', { cx: 284, cy: 99, rx: 6, ry: 3.5, fill: ink }),
+    sv('path', { d: 'M314,41 C318,42 319,69 313,71 L293,71 C289,69 291,42 299,41 Z', fill: 'url(#arbDerG)', stroke: ink, 'stroke-width': 2, 'stroke-linejoin': 'round' }),
+    sv('path', { d: 'M298,46 L275,54', stroke: ink, 'stroke-width': 4.8, 'stroke-linecap': 'round', fill: 'none' }),
+    sv('circle', { cx: 275, cy: 54, r: 4, fill: skin, stroke: ink, 'stroke-width': 1.8 }),
+    sv('circle', { cx: 306, cy: 27, r: 11, fill: skin, stroke: ink, 'stroke-width': 2 }),
+    sv('circle', { cx: 302, cy: 25, r: 1.4, fill: ink }));
   svg.append(gDer);
 
-  // Nudo, moneda cayendo (si esta parejo y operando) y bolsa de monedas colgada al medio
+  // Nudo con lazo, moneda dorada cayendo y bolsa de monedas con volumen
   const gNudo = sv('g', { class: 'arb-nudo' });
   gNudo.append(
-    sv('circle', { cx, cy: ropeY, r: 5, fill: bolsaStroke }),
-    sv('line', { x1: cx, y1: ropeY + 5, x2: cx, y2: ropeY + 13, stroke: bolsaStroke, 'stroke-width': 2.5 }));
+    sv('circle', { cx, cy: ropeY, r: 6.5, fill: 'url(#arbSogaG)', stroke: ink, 'stroke-width': 2 }),
+    sv('line', { x1: cx, y1: ropeY + 6, x2: cx, y2: ropeY + 14, stroke: ink, 'stroke-width': 2.8, 'stroke-linecap': 'round' }));
   if (activo && !descalzado) {
-    gNudo.append(sv('circle', { class: 'arb-moneda', cx, cy: ropeY + 6, r: 4, fill: 'var(--cab-borde)', stroke: bolsaStroke, 'stroke-width': 1 }));
+    gNudo.append(sv('circle', { class: 'arb-moneda', cx, cy: ropeY + 7, r: 5, fill: 'url(#arbMonG)', stroke: '#78350f', 'stroke-width': 1.4 }));
   }
   gNudo.append(
-    sv('path', { d: `M ${cx - 10},${ropeY + 13} Q ${cx},${ropeY + 17} ${cx + 10},${ropeY + 13} L ${cx + 22},${ropeY + 28} Q ${cx + 25},${ropeY + 49} ${cx},${ropeY + 49} Q ${cx - 25},${ropeY + 49} ${cx - 22},${ropeY + 28} Z`, fill: bolsaFill, stroke: bolsaStroke, 'stroke-width': 2 }));
+    sv('path', { d: `M ${cx - 12},${ropeY + 14} Q ${cx},${ropeY + 19} ${cx + 12},${ropeY + 14} L ${cx + 25},${ropeY + 31} Q ${cx + 29},${ropeY + 54} ${cx},${ropeY + 54} Q ${cx - 29},${ropeY + 54} ${cx - 25},${ropeY + 31} Z`, fill: 'url(#arbBagG)', stroke: bolsaStroke, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }),
+    sv('path', { d: `M ${cx - 10},${ropeY + 19} L ${cx + 10},${ropeY + 19}`, stroke: '#b45309', 'stroke-width': 2.5, 'stroke-linecap': 'round' }));
   svg.append(gNudo);
 
   const bolsaTxt = Math.abs(n) < 0.005 ? '0,00 USD' : usd(n);
   const bolsaCls = n > 0.005 ? 'gana' : n < -0.005 ? 'pierde' : 'neutro';
-  const bolsaTop = activo ? '59%' : '65%';
+  const bolsaTop = activo ? '61%' : '67%';
   const bolsaNum = el('div', { class: 'arb-bolsa-num ' + bolsaCls, style: `left:${((cx / 340) * 100).toFixed(1)}%;top:${bolsaTop}` }, bolsaTxt);
   escena.append(svg, bolsaNum);
 
