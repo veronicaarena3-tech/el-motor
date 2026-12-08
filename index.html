@@ -315,6 +315,31 @@ form.cuenta button { margin-top: 12px; width: 100%; min-height: 88px; font-size:
 .arb-lados { display: flex; justify-content: space-between; gap: 10px; font-size: var(--f15); color: var(--suave); margin-top: 2px; line-height: 1.3; }
 .arb-lados b { color: var(--texto); }
 .arb-pie { font-size: var(--f15); color: var(--suave); margin: 6px 0 0; line-height: 1.35; }
+.arb-btn-escena { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-height: 132px; margin: 0; padding: 4px 0; border: 2px solid transparent; border-radius: 12px; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.arb-btn-escena[aria-expanded="true"] { border-color: var(--borde); background: var(--fondo); }
+.arb-toca { font-size: var(--f15); color: var(--tab-hoy); font-weight: 700; text-align: center; margin: 4px 0 0; }
+.arb-det { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--borde); }
+.arb-det ul.ops { border: 0; border-radius: 0; background: none; }
+.arb-det ul.ops li { padding: 7px 0; font-size: var(--f15); }
+.arb-det ul.ops .que { color: var(--suave); }
+.arb-det ul.ops .res { color: var(--texto); font-weight: 600; }
+@keyframes arbTirar { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes arbTirarNum { 0%, 100% { transform: translate(-50%, -50%); } 25% { transform: translate(calc(-50% - 3px), -50%); } 75% { transform: translate(calc(-50% + 3px), -50%); } }
+@keyframes arbFigIzq { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-2.5deg); } 75% { transform: rotate(1.5deg); } }
+@keyframes arbFigDer { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-1.5deg); } 75% { transform: rotate(2.5deg); } }
+@keyframes arbMoneda { 0% { opacity: 0; transform: translateY(-10px); } 25% { opacity: 1; } 75% { opacity: 1; transform: translateY(11px); } 100% { opacity: 0; transform: translateY(15px); } }
+@keyframes arbTiron { 0% { transform: scale(1); } 35% { transform: scale(1.03, 0.97); } 70% { transform: scale(0.98, 1.02); } 100% { transform: scale(1); } }
+.arb-fig-izq { transform-origin: 36px 84px; }
+.arb-fig-der { transform-origin: 304px 84px; }
+.arb-escena.vivo .arb-fig-izq { animation: arbFigIzq 2.6s ease-in-out infinite; }
+.arb-escena.vivo .arb-fig-der { animation: arbFigDer 2.6s ease-in-out infinite; }
+.arb-escena.vivo .arb-nudo { animation: arbTirar 2.6s ease-in-out infinite; }
+.arb-escena.vivo .arb-bolsa-num { animation: arbTirarNum 2.6s ease-in-out infinite; }
+.arb-escena.vivo .arb-moneda { animation: arbMoneda 2.8s ease-in infinite; }
+.arb-escena.tiron { animation: arbTiron 0.35s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .arb-escena.vivo *, .arb-escena.vivo .arb-bolsa-num, .arb-escena.tiron { animation: none !important; }
+}
 .cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .col .mas, .col .menos { display: flex; flex-direction: column; align-items: center; width: 100%; }
@@ -1423,7 +1448,8 @@ function bloqueArbitrajeSoga() {
     card.append(el('p', { class: 'arb-sub' }, 'Todavía sin par real · se junta en el centro y suma a la vez en Hoy'));
   }
 
-  const escena = el('div', { class: 'arb-escena' });
+  const abiertaArb = abiertos.has('arbdet');
+  const escena = el('div', { class: 'arb-escena' + (activo ? ' vivo' : '') });
   const svg = sv('svg', { class: 'arb-svg', viewBox: '0 0 340 132', width: 340, height: 132, role: 'img', 'aria-label': 'Dos personitas tirando de una soga con una bolsa de monedas al centro' });
   const trazo = !activo ? 'var(--suave)' : 'currentColor';
   const bolsaFill = !activo ? 'var(--gris-fondo)' : descalzado ? 'var(--ambar-fondo)' : 'var(--verde-fondo)';
@@ -1441,27 +1467,52 @@ function bloqueArbitrajeSoga() {
   svg.append(sv('path', { d: ropeD, stroke: trazo, 'stroke-width': 3.5, 'stroke-linecap': 'round', fill: 'none' }));
 
   // Pictograma simple izquierdo (compra / tira a la izquierda)
-  svg.append(
+  const gIzq = sv('g', { class: 'arb-fig-izq' });
+  gIzq.append(
     sv('circle', { cx: 36, cy: 18, r: 9, ...bolsaPeso }),
     sv('path', { d: 'M 36,27 L 30,54 M 33,36 L 64,46 M 30,54 L 18,84 M 30,54 L 44,84', ...bolsaPeso }));
+  svg.append(gIzq);
 
   // Pictograma simple derecho (vende / tira a la derecha)
-  svg.append(
+  const gDer = sv('g', { class: 'arb-fig-der' });
+  gDer.append(
     sv('circle', { cx: 304, cy: 18, r: 9, ...bolsaPeso }),
     sv('path', { d: 'M 304,27 L 310,54 M 307,36 L 276,46 M 310,54 L 296,84 M 310,54 L 322,84', ...bolsaPeso }));
+  svg.append(gDer);
 
-  // Nudo y bolsa de monedas colgada al medio (el monto en vivo en HTML queda anclado justo en la bolsa)
-  svg.append(
+  // Nudo, moneda cayendo (si esta parejo y operando) y bolsa de monedas colgada al medio
+  const gNudo = sv('g', { class: 'arb-nudo' });
+  gNudo.append(
     sv('circle', { cx, cy: ropeY, r: 5, fill: bolsaStroke }),
-    sv('line', { x1: cx, y1: ropeY + 5, x2: cx, y2: ropeY + 13, stroke: bolsaStroke, 'stroke-width': 2.5 }),
+    sv('line', { x1: cx, y1: ropeY + 5, x2: cx, y2: ropeY + 13, stroke: bolsaStroke, 'stroke-width': 2.5 }));
+  if (activo && !descalzado) {
+    gNudo.append(sv('circle', { class: 'arb-moneda', cx, cy: ropeY + 6, r: 4, fill: 'var(--cab-borde)', stroke: bolsaStroke, 'stroke-width': 1 }));
+  }
+  gNudo.append(
     sv('path', { d: `M ${cx - 10},${ropeY + 13} Q ${cx},${ropeY + 17} ${cx + 10},${ropeY + 13} L ${cx + 22},${ropeY + 28} Q ${cx + 25},${ropeY + 49} ${cx},${ropeY + 49} Q ${cx - 25},${ropeY + 49} ${cx - 22},${ropeY + 28} Z`, fill: bolsaFill, stroke: bolsaStroke, 'stroke-width': 2 }));
+  svg.append(gNudo);
 
   const bolsaTxt = Math.abs(n) < 0.005 ? '0,00 USD' : usd(n);
   const bolsaCls = n > 0.005 ? 'gana' : n < -0.005 ? 'pierde' : 'neutro';
   const bolsaTop = activo ? '59%' : '65%';
   const bolsaNum = el('div', { class: 'arb-bolsa-num ' + bolsaCls, style: `left:${((cx / 340) * 100).toFixed(1)}%;top:${bolsaTop}` }, bolsaTxt);
   escena.append(svg, bolsaNum);
-  card.append(escena);
+
+  const btnEscena = el('button', { class: 'arb-btn-escena', type: 'button', 'aria-expanded': String(abiertaArb), 'data-p': 'arbdet' }, escena);
+  btnEscena.addEventListener('click', () => {
+    escena.classList.remove('tiron');
+    void escena.offsetWidth;
+    escena.classList.add('tiron');
+    if (abiertos.has('arbdet')) abiertos.delete('arbdet'); else abiertos.add('arbdet');
+    pintarNovedades();
+    const x = document.querySelector('[data-p="arbdet"]');
+    if (x) {
+      const s = x.querySelector('.arb-escena');
+      if (s) { s.classList.add('tiron'); }
+      try { x.focus({ preventScroll: true }); } catch {}
+    }
+  });
+  card.append(btnEscena);
 
   if (activo) {
     card.append(el('div', { class: 'arb-lados' },
@@ -1474,6 +1525,23 @@ function bloqueArbitrajeSoga() {
     card.append(el('div', { class: 'arb-lados' },
       el('span', {}, 'Compra en bolsa 1'),
       el('span', {}, 'Vende en bolsa 2')));
+  }
+  card.append(el('p', { class: 'arb-toca' }, abiertaArb ? 'Cerrar el detalle ▴' : 'Tocá el dibujo para ver el detalle ▾'));
+
+  if (abiertaArb) {
+    const filaD = (q, r) => el('li', {}, el('span', { class: 'que' }, q), el('span', { class: 'res' }, r));
+    const filas = activo ? [
+      filaD('Tamaño por lado', `${arb.o || 300} USD`),
+      ...(arb.t8 != null ? [filaD(`Tasa cada 8 h${arb.est ? ' (estimada)' : ''}`, usd(arb.t8))] : []),
+      filaD('Equilibrio', descalzado ? `Descalzado ${Math.abs(dPct).toFixed(1)} %` : 'Parejo ✓ (0 % descalce)'),
+      filaD('Corte automático', 'Si pierde 3 USD o cae la tasa'),
+      ...(arb.ts ? [filaD('Última lectura', cuandoEs(arb.ts * 1000))] : []),
+    ] : [
+      filaD('Estado', 'Sin par real abierto ahora'),
+      filaD('Monto al abrir', '300 USD por cada lado'),
+      filaD('Corte automático', 'Máximo 3 USD de pérdida'),
+    ];
+    card.append(el('div', { class: 'arb-det' }, el('ul', { class: 'ops' }, ...filas)));
   }
   return card;
 }
