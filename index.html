@@ -306,7 +306,12 @@ form.cuenta button { margin-top: 12px; width: 100%; min-height: 88px; font-size:
 .arb-cifra { font-size: var(--f24); font-weight: 700; margin: 4px 0 2px; overflow-wrap: anywhere; }
 .arb-cifra.gana { color: var(--verde); } .arb-cifra.pierde { color: var(--rojo); } .arb-cifra.neutro { color: var(--suave); }
 .arb-sub { font-size: var(--f15); color: var(--suave); margin: 2px 0 6px; line-height: 1.35; }
-.arb-svg { display: block; width: 100%; max-width: 340px; height: auto; margin: 6px auto 4px; overflow: visible; color: var(--texto); }
+.arb-escena { position: relative; width: 100%; max-width: 340px; margin: 6px auto 6px; }
+.arb-svg { display: block; width: 100%; height: auto; overflow: visible; color: var(--texto); }
+.arb-bolsa-num { position: absolute; transform: translate(-50%, -50%); padding: 2px 9px; border-radius: 999px; font-size: var(--f17); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; border: 2px solid; background: var(--tarjeta); color: var(--texto); }
+.arb-bolsa-num.gana { background: var(--verde-fondo); color: var(--verde); border-color: var(--verde); }
+.arb-bolsa-num.pierde { background: var(--rojo-fondo); color: var(--rojo); border-color: var(--rojo); }
+.arb-bolsa-num.neutro { background: var(--gris-fondo); color: var(--texto); border-color: var(--borde); }
 .arb-lados { display: flex; justify-content: space-between; gap: 10px; font-size: var(--f15); color: var(--suave); margin-top: 2px; line-height: 1.3; }
 .arb-lados b { color: var(--texto); }
 .arb-pie { font-size: var(--f15); color: var(--suave); margin: 6px 0 0; line-height: 1.35; }
@@ -1392,7 +1397,7 @@ function bloqueArbitrajeSoga() {
   const arb = N.dato && N.dato.arb && typeof N.dato.arb === 'object' ? N.dato.arb : { e: 'espera' };
   const est = arb.e === 'activo' || arb.e === 'descalzado' ? arb.e : 'espera';
   const activo = est !== 'espera' && typeof arb.p === 'string' && arb.p;
-  const n = activo && Number.isFinite(+arb.n) ? +arb.n : 0;
+  const n = Number.isFinite(+arb.n) ? +arb.n : 0;
   const dPct = activo && Number.isFinite(+arb.d) ? Math.max(-100, Math.min(100, +arb.d)) : 0;
   const descalzado = activo && (est === 'descalzado' || Math.abs(dPct) >= 5);
   const dx = descalzado ? Math.max(-40, Math.min(40, Math.round((dPct / 50) * 40))) : 0;
@@ -1412,18 +1417,14 @@ function bloqueArbitrajeSoga() {
       el('span', { class: 'arb-pill ' + pillCls }, pillTxt)));
 
   if (activo) {
-    const clsN = n > 0.005 ? 'gana' : n < -0.005 ? 'pierde' : '';
-    card.append(el('div', { class: 'arb-cifra ' + clsN }, usd(n)));
     const tasaTxt = arb.t8 != null ? `Cobra ${usd(arb.t8)} cada 8 h${arb.est ? ' (estimado)' : ''}` : 'Par real abierto';
-    card.append(el('p', { class: 'arb-sub' }, `${tasaTxt}${arb.o ? ` · ${arb.o} USD por lado` : ''} · suma en Hoy al cobrar o cerrar`));
+    card.append(el('p', { class: 'arb-sub' }, `${tasaTxt}${arb.o ? ` · ${arb.o} USD por lado` : ''} · en tiempo real junto con Hoy`));
   } else {
-    const netoEspera = Number.isFinite(+arb.n) && Math.abs(+arb.n) > 0.005 ? +arb.n : null;
-    card.append(
-      el('div', { class: 'arb-cifra ' + (netoEspera == null ? 'neutro' : netoEspera > 0 ? 'gana' : 'pierde') }, netoEspera == null ? 'En espera' : usd(netoEspera)),
-      el('p', { class: 'arb-sub' }, 'Todavía sin par real · al operar, lo ganado o perdido suma directo en Hoy'));
+    card.append(el('p', { class: 'arb-sub' }, 'Todavía sin par real · se junta en el centro y suma a la vez en Hoy'));
   }
 
-  const svg = sv('svg', { class: 'arb-svg', viewBox: '0 0 340 124', width: 340, height: 124, role: 'img', 'aria-label': 'Dos personitas tirando de una soga con una bolsa de monedas al centro' });
+  const escena = el('div', { class: 'arb-escena' });
+  const svg = sv('svg', { class: 'arb-svg', viewBox: '0 0 340 132', width: 340, height: 132, role: 'img', 'aria-label': 'Dos personitas tirando de una soga con una bolsa de monedas al centro' });
   const trazo = !activo ? 'var(--suave)' : 'currentColor';
   const bolsaFill = !activo ? 'var(--gris-fondo)' : descalzado ? 'var(--ambar-fondo)' : 'var(--verde-fondo)';
   const bolsaStroke = !activo ? 'var(--suave)' : descalzado ? 'var(--ambar)' : 'var(--verde)';
@@ -1431,33 +1432,36 @@ function bloqueArbitrajeSoga() {
 
   // Marca fija de centro (x=170) para ver al instante si las dos patas estan parejas o si una se solto
   svg.append(
-    sv('line', { x1: 170, y1: 24, x2: 170, y2: 112, stroke: 'var(--eje)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }),
-    sv('polygon', { points: '170,112 164,121 176,121', fill: !activo ? 'var(--suave)' : descalzado ? 'var(--ambar)' : 'var(--verde)' }));
+    sv('line', { x1: 170, y1: 18, x2: 170, y2: 118, stroke: 'var(--eje)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }),
+    sv('polygon', { points: '170,118 164,127 176,127', fill: !activo ? 'var(--suave)' : descalzado ? 'var(--ambar)' : 'var(--verde)' }));
 
   // Soga: tensa horizontal si hay par real, curva floja si esta en espera
-  const ropeD = activo ? `M 64,54 L ${cx},54 L 276,54` : 'M 64,54 Q 170,74 276,54';
-  const ropeY = activo ? 54 : 64;
+  const ropeD = activo ? `M 64,46 L ${cx},46 L 276,46` : 'M 64,46 Q 170,64 276,46';
+  const ropeY = activo ? 46 : 55;
   svg.append(sv('path', { d: ropeD, stroke: trazo, 'stroke-width': 3.5, 'stroke-linecap': 'round', fill: 'none' }));
 
   // Pictograma simple izquierdo (compra / tira a la izquierda)
   svg.append(
-    sv('circle', { cx: 36, cy: 26, r: 9, ...bolsaPeso }),
-    sv('path', { d: 'M 36,35 L 30,62 M 33,44 L 64,54 M 30,62 L 18,92 M 30,62 L 44,92', ...bolsaPeso }));
+    sv('circle', { cx: 36, cy: 18, r: 9, ...bolsaPeso }),
+    sv('path', { d: 'M 36,27 L 30,54 M 33,36 L 64,46 M 30,54 L 18,84 M 30,54 L 44,84', ...bolsaPeso }));
 
   // Pictograma simple derecho (vende / tira a la derecha)
   svg.append(
-    sv('circle', { cx: 304, cy: 26, r: 9, ...bolsaPeso }),
-    sv('path', { d: 'M 304,35 L 310,62 M 307,44 L 276,54 M 310,62 L 296,92 M 310,62 L 322,92', ...bolsaPeso }));
+    sv('circle', { cx: 304, cy: 18, r: 9, ...bolsaPeso }),
+    sv('path', { d: 'M 304,27 L 310,54 M 307,36 L 276,46 M 310,54 L 296,84 M 310,54 L 322,84', ...bolsaPeso }));
 
-  // Nudo y bolsa de monedas colgada al medio (dos monedas redondas al frente, sin parecer cruz)
+  // Nudo y bolsa de monedas colgada al medio (el monto en vivo en HTML queda anclado justo en la bolsa)
   svg.append(
     sv('circle', { cx, cy: ropeY, r: 5, fill: bolsaStroke }),
     sv('line', { x1: cx, y1: ropeY + 5, x2: cx, y2: ropeY + 13, stroke: bolsaStroke, 'stroke-width': 2.5 }),
-    sv('path', { d: `M ${cx - 8},${ropeY + 13} Q ${cx},${ropeY + 17} ${cx + 8},${ropeY + 13} L ${cx + 15},${ropeY + 25} Q ${cx + 18},${ropeY + 42} ${cx},${ropeY + 42} Q ${cx - 18},${ropeY + 42} ${cx - 15},${ropeY + 25} Z`, fill: bolsaFill, stroke: bolsaStroke, 'stroke-width': 2 }),
-    sv('circle', { cx: cx - 3, cy: ropeY + 31, r: 4.5, fill: activo ? 'var(--cab-borde)' : 'none', stroke: bolsaStroke, 'stroke-width': 1.5 }),
-    sv('circle', { cx: cx + 4, cy: ropeY + 28, r: 4.5, fill: activo ? 'var(--cab-borde)' : 'none', stroke: bolsaStroke, 'stroke-width': 1.5 }));
+    sv('path', { d: `M ${cx - 10},${ropeY + 13} Q ${cx},${ropeY + 17} ${cx + 10},${ropeY + 13} L ${cx + 22},${ropeY + 28} Q ${cx + 25},${ropeY + 49} ${cx},${ropeY + 49} Q ${cx - 25},${ropeY + 49} ${cx - 22},${ropeY + 28} Z`, fill: bolsaFill, stroke: bolsaStroke, 'stroke-width': 2 }));
 
-  card.append(svg);
+  const bolsaTxt = Math.abs(n) < 0.005 ? '0,00 USD' : usd(n);
+  const bolsaCls = n > 0.005 ? 'gana' : n < -0.005 ? 'pierde' : 'neutro';
+  const bolsaTop = activo ? '59%' : '65%';
+  const bolsaNum = el('div', { class: 'arb-bolsa-num ' + bolsaCls, style: `left:${((cx / 340) * 100).toFixed(1)}%;top:${bolsaTop}` }, bolsaTxt);
+  escena.append(svg, bolsaNum);
+  card.append(escena);
 
   if (activo) {
     card.append(el('div', { class: 'arb-lados' },
