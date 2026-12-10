@@ -100,16 +100,6 @@ h1 { font-size: var(--f15); font-weight: 600; color: var(--suave); margin: 4px 0
 .tab-m.t-vivo[aria-selected="true"] { background: var(--tab-vivo); border-color: var(--tab-vivo); }
 .tab-m.t-mas[aria-selected="true"] { background: var(--tab-mas); border-color: var(--tab-mas); }
 .tab-panel[hidden] { display: none; }
-.mapa-card { padding: 12px; }
-.mapa-svg { width: 100%; height: auto; display: block; user-select: none; }
-.mapa-box { cursor: pointer; }
-.mapa-micro { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--borde); background: var(--fondo); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; font-size: var(--f15); }
-.mapa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.mapa-chip { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--borde); background: var(--tarjeta); font-size: 13px; font-weight: 600; }
-.mapa-ops { margin-top: 10px; border-top: 1px solid var(--borde); padding-top: 8px; }
-.mapa-ops-tit { font-size: 13px; font-weight: 700; color: var(--suave); margin-bottom: 6px; }
-.mapa-op-fila { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--borde); font-size: var(--f15); }
-.mapa-op-fila:last-child { border-bottom: 0; }
 .progreso-wrap { width: 100%; margin-top: 6px; }
 .progreso-pista { width: 100%; height: 10px; border-radius: 999px; background: var(--barra-fondo); border: 1px solid var(--borde); overflow: hidden; }
 .progreso-lleno { height: 100%; border-radius: 999px; }
@@ -430,6 +420,7 @@ ul.agenda li.paso { color: var(--suave); } ul.agenda li.paso .h { font-weight: 4
 ul.agenda .marca { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: var(--f15); font-weight: 700; white-space: nowrap; }
 ul.agenda .marca.ahora { background: var(--verde-fondo); color: var(--verde); }
 ul.agenda .marca.sigue { background: var(--info-fondo); color: var(--info-texto); }
+.agenda-hoy { margin: 4px 0 8px; }
 .agenda-cada { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--borde); font-size: var(--f17); color: var(--suave); line-height: 1.35; }
 .agenda-cada p { margin: 4px 0 0; }
 ul.mirado .ver.p { color: var(--prueba); }   /* «en prueba con plata»: violeta, que no es el color de actuar ni el de ganar o perder */
@@ -644,21 +635,22 @@ const cabMotor = el('div', { class: 'cab-motor' }, el('div', { class: 'cab-izq' 
 const cabeza = el('div', { class: 'cabeza' }, cabMotor, cajasEstadoEl);
 let tabActiva = 'hoy';
 const tabHoyBtn = el('button', { class: 'tab-m t-hoy', type: 'button', 'data-tab': 'hoy', 'aria-selected': 'true' }, '📊 Hoy');
-const tabMapaBtn = el('button', { class: 'tab-m t-vivo', type: 'button', 'data-tab': 'mapa', 'aria-selected': 'false' }, '🧭 Mapa');
+const tabAgendaBtn = el('button', { class: 'tab-m t-vivo', type: 'button', 'data-tab': 'agenda', 'aria-selected': 'false' }, '📅 Agenda');   // 10/12: era «🧭 Mapa» (ella: «Mapa cambia el nombre por agenda. Saca todo lo que hay»)
 const tabMasBtn = el('button', { class: 'tab-m t-mas', type: 'button', 'data-tab': 'mas', 'aria-selected': 'false' }, '⚙ Más');
-const barraTabs = el('nav', { class: 'barra-tabs', 'aria-label': 'Secciones de El motor' }, tabHoyBtn, tabMapaBtn, tabMasBtn);
+const barraTabs = el('nav', { class: 'barra-tabs', 'aria-label': 'Secciones de El motor' }, tabHoyBtn, tabAgendaBtn, tabMasBtn);
 const panelHoy = el('div', { class: 'tab-panel', 'data-panel': 'hoy' });
-const panelMapa = el('div', { class: 'tab-panel', 'data-panel': 'mapa', hidden: '' });
+const panelAgenda = el('div', { class: 'tab-panel', 'data-panel': 'agenda', hidden: '' });
 const panelMas = el('div', { class: 'tab-panel', 'data-panel': 'mas', hidden: '' });
 function irTab(cual) {
-  tabActiva = ['hoy', 'mapa', 'mas'].includes(cual) ? cual : 'hoy';
-  for (const [id, btn, pan] of [['hoy', tabHoyBtn, panelHoy], ['mapa', tabMapaBtn, panelMapa], ['mas', tabMasBtn, panelMas]]) {
+  tabActiva = ['hoy', 'agenda', 'mas'].includes(cual) ? cual : 'hoy';
+  for (const [id, btn, pan] of [['hoy', tabHoyBtn, panelHoy], ['agenda', tabAgendaBtn, panelAgenda], ['mas', tabMasBtn, panelMas]]) {
     const act = id === tabActiva;
     btn.setAttribute('aria-selected', String(act));
     if (act) pan.removeAttribute('hidden'); else pan.setAttribute('hidden', '');
   }
+  if (tabActiva === 'agenda') pintarAgenda();
 }
-for (const [id, btn] of [['hoy', tabHoyBtn], ['mapa', tabMapaBtn], ['mas', tabMasBtn]]) btn.addEventListener('click', () => irTab(id));
+for (const [id, btn] of [['hoy', tabHoyBtn], ['agenda', tabAgendaBtn], ['mas', tabMasBtn]]) btn.addEventListener('click', () => irTab(id));
 const L = { motor: null, pc: null, claude: null };   // cada una: { tipo, corto, titulo, texto: [], atencion }
 const SIGNO = { ok: '✔', ojo: '!', alto: '✖', nada: '…' };
 const GRAVE = { alto: 0, ojo: 1, nada: 2, ok: 3 };
@@ -1040,132 +1032,8 @@ function pintarNovedades() {
   pintarOps();        // 01/12: las últimas operaciones mezclan las de Hyperliquid con las que manda la PC de cada lugar
   pintarHoyExtras();  // 04/12: «En vivo», «Total y plata» y «Ganancia por día» en desplegables cerrados
   pintarEstado();     // y «Más detalle» (los desplegables)
-  pintarMapa();       // 09/12: mapa visual en vivo
+  pintarAgenda();     // 10/12: la pestaña «📅 Agenda» (era el mapa del 09/12)
   acomodarToca();
-}
-let mapaSel = 'popdex';
-function pintarMapa() {
-  const k = plataHL ? cuentas() : null;
-  const hayV = k && k.hay != null ? plano(k.hay) : (plataHL ? plano(plataHL.vale) : '—');
-  const totV = k && typeof k.total === 'number' ? usd(k.total) : '—';
-  const hoyV = k && k.hoy != null ? usd(k.hoy) : '—';
-  const colV = k && typeof k.quedan === 'number' ? plano(k.quedan) : '—';
-  const ls = lugaresDe(N.dato);
-  const pop = ls.find((l) => /popdex/i.test(l.n));
-  let popNum = null;
-  if (pop && pop.x) popNum = pop.x.vale;
-  else if (k && k.caja && Array.isArray(k.caja.o)) {
-    const r = k.caja.o.find((x) => Array.isArray(x) && /popdex/i.test(x[0]));
-    if (r) popNum = Number(r[1]);
-  }
-  const popV = popNum != null ? plano(popNum) : '—';
-  const ltRow = k && k.caja && Array.isArray(k.caja.o) ? k.caja.o.find((x) => Array.isArray(x) && /lighter/i.test(x[0])) : null;
-  const hlUsd = plataHL ? Number(plataHL.vale) || 0 : 0;
-  const ltUsd = ltRow ? Number(ltRow[1]) || 0 : 0;
-  const tasasV = (plataHL || ltRow) ? plano(hlUsd + ltUsd) : '—';
-  const popMkts = pop && pop.op.length ? pop.op.filter((o) => !o.quieto).map((o) => o.m).slice(0, 5) : ['KR200', 'UNH', 'JP225', 'AMD', 'TRUMP'];
-  const escMkts = popMkts.length ? popMkts.join(' · ') : 'En pausa';
-  const infoMap = {
-    veronica: ['VERÓNICA', ['Decide todo', `Total ${hayV}`, `Hoy ${hoyV}`]],
-    claude: ['CLAUDE CODE', ['Programa', 'Mide $0', 'Cuida servidores']],
-    antigravity: ['ANTIGRAVITY', ['Dirige', 'Revisa', 'Ordena']],
-    fable: ['CLAUDE FABLE', ['Audita', 'Frena trampas', 'Elige mercados']],
-    popdex: ['POPDEX VIVO', [popV, escMkts, 'Freno -$10']],
-    tasas: ['TASAS ESPERA', [tasasV, `HL ${plano(hlUsd)}`, `LT ${plano(ltUsd)}`]],
-    nuevo: ['NUEVO $0', ['COIN · MINIMAX · SOXL', 'Videos en pausa', `Colchón ${colV}`]],
-  };
-  const card = el('section', { class: 'tarjeta mapa-card', 'aria-label': 'Mapa visual en vivo' });
-  const wrap = document.createElement('div');
-  wrap.innerHTML = `<svg viewBox="0 0 600 500" class="mapa-svg" font-family="system-ui,-apple-system,sans-serif">
-    <defs><marker id="marr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="var(--suave)"/></marker></defs>
-    <path d="M300 74L300 104" stroke="var(--suave)" stroke-width="2" fill="none" marker-end="url(#marr)"/>
-    <path d="M300 88L110 88L110 104" stroke="var(--suave)" stroke-width="2" fill="none" marker-end="url(#marr)"/>
-    <path d="M300 88L490 88L490 104" stroke="var(--suave)" stroke-width="2" fill="none" marker-end="url(#marr)"/>
-    <path d="M110 166L110 192L490 192" stroke="var(--suave)" stroke-width="2" fill="none"/>
-    <path d="M300 166L300 220" stroke="var(--ambar)" stroke-width="2" fill="none" marker-end="url(#marr)"/>
-    <path d="M105 192L105 220" stroke="var(--graf-gana)" stroke-width="2.5" fill="none" marker-end="url(#marr)"/>
-    <path d="M495 192L495 220" stroke="var(--tab-hoy)" stroke-width="2" fill="none" marker-end="url(#marr)"/>
-    <path d="M105 304L105 338" stroke="var(--graf-gana)" stroke-width="2" fill="none" marker-end="url(#marr)"/>
-    <path d="M300 304L300 338" stroke="var(--ambar)" stroke-width="2" fill="none" marker-end="url(#marr)"/>
-    <path d="M495 304L495 338" stroke="var(--tab-hoy)" stroke-width="2" fill="none" marker-end="url(#marr)"/>
-    <g class="mapa-box" data-m="veronica">
-      <rect x="145" y="10" width="310" height="64" rx="12" fill="var(--fondo)" stroke="var(--tab-hoy)" stroke-width="2.5"/>
-      <text x="300" y="34" text-anchor="middle" font-size="15" font-weight="800" fill="var(--texto)">VERÓNICA</text>
-      <text x="300" y="57" text-anchor="middle" font-size="13" font-weight="700" fill="var(--graf-gana)">${hayV} · ${totV} · Hoy ${hoyV}</text>
-    </g>
-    <g class="mapa-box" data-m="claude">
-      <rect x="20" y="108" width="175" height="58" rx="10" fill="var(--fondo)" stroke="var(--borde)" stroke-width="2"/>
-      <text x="107" y="132" text-anchor="middle" font-size="13" font-weight="700" fill="var(--texto)">CLAUDE CODE</text>
-      <text x="107" y="152" text-anchor="middle" font-size="12" fill="var(--suave)">Programa · Mide</text>
-    </g>
-    <g class="mapa-box" data-m="antigravity">
-      <rect x="212" y="108" width="176" height="58" rx="10" fill="var(--fondo)" stroke="var(--tab-hoy)" stroke-width="2"/>
-      <text x="300" y="132" text-anchor="middle" font-size="13" font-weight="700" fill="var(--texto)">ANTIGRAVITY</text>
-      <text x="300" y="152" text-anchor="middle" font-size="12" fill="var(--suave)">Dirige · Ordena</text>
-    </g>
-    <g class="mapa-box" data-m="fable">
-      <rect x="405" y="108" width="175" height="58" rx="10" fill="var(--fondo)" stroke="var(--borde)" stroke-width="2"/>
-      <text x="492" y="132" text-anchor="middle" font-size="13" font-weight="700" fill="var(--texto)">CLAUDE FABLE</text>
-      <text x="492" y="152" text-anchor="middle" font-size="12" fill="var(--suave)">Audita · Frena</text>
-    </g>
-    <g class="mapa-box" data-m="popdex">
-      <rect x="16" y="224" width="178" height="80" rx="12" fill="var(--fondo)" stroke="var(--graf-gana)" stroke-width="2.5"/>
-      <text x="105" y="248" text-anchor="middle" font-size="13" font-weight="800" fill="var(--texto)">POPDEX VIVO</text>
-      <text x="105" y="272" text-anchor="middle" font-size="16" font-weight="800" fill="var(--graf-gana)">${popV}</text>
-      <text x="105" y="292" text-anchor="middle" font-size="12" fill="var(--suave)">Freno -$10</text>
-    </g>
-    <g class="mapa-box" data-m="tasas">
-      <rect x="211" y="224" width="178" height="80" rx="12" fill="var(--fondo)" stroke="var(--ambar)" stroke-width="2"/>
-      <text x="300" y="248" text-anchor="middle" font-size="13" font-weight="800" fill="var(--texto)">TASAS ESPERA</text>
-      <text x="300" y="272" text-anchor="middle" font-size="16" font-weight="800" fill="var(--texto)">${tasasV}</text>
-      <text x="300" y="292" text-anchor="middle" font-size="12" fill="var(--suave)">HL + Lighter</text>
-    </g>
-    <g class="mapa-box" data-m="nuevo">
-      <rect x="406" y="224" width="178" height="80" rx="12" fill="var(--fondo)" stroke="var(--tab-hoy)" stroke-width="2"/>
-      <text x="495" y="248" text-anchor="middle" font-size="13" font-weight="800" fill="var(--texto)">NUEVO $0</text>
-      <text x="495" y="272" text-anchor="middle" font-size="15" font-weight="800" fill="var(--tab-hoy)">Sin riesgo</text>
-      <text x="495" y="292" text-anchor="middle" font-size="12" fill="var(--suave)">Medición + Videos</text>
-    </g>
-    <g class="mapa-box" data-m="popdex">
-      <rect x="16" y="342" width="178" height="140" rx="10" fill="var(--fondo)" stroke="var(--borde)" stroke-width="1.5"/>
-      <text x="105" y="366" text-anchor="middle" font-size="12" font-weight="700" fill="var(--graf-gana)">${popMkts.slice(0, 2).join(' · ') || 'KR200 · UNH'}</text>
-      <text x="105" y="390" text-anchor="middle" font-size="12" font-weight="700" fill="var(--texto)">${popMkts.slice(2).join(' · ') || 'JP225 · AMD'}</text>
-      <text x="105" y="422" text-anchor="middle" font-size="12" text-decoration="line-through" fill="var(--suave)">MON · WLFI</text>
-      <text x="105" y="456" text-anchor="middle" font-size="12" fill="var(--suave)">Colchón ${colV}</text>
-    </g>
-    <g class="mapa-box" data-m="tasas">
-      <rect x="211" y="342" width="178" height="140" rx="10" fill="var(--fondo)" stroke="var(--borde)" stroke-width="1.5"/>
-      <text x="300" y="370" text-anchor="middle" font-size="13" font-weight="800" fill="var(--ambar)">0 / 30 listos</text>
-      <text x="300" y="400" text-anchor="middle" font-size="12" fill="var(--suave)">Espera brecha real</text>
-      <text x="300" y="426" text-anchor="middle" font-size="12" fill="var(--suave)">Sin forzar entrada</text>
-    </g>
-    <g class="mapa-box" data-m="nuevo">
-      <rect x="406" y="342" width="178" height="140" rx="10" fill="var(--fondo)" stroke="var(--borde)" stroke-width="1.5"/>
-      <text x="495" y="366" text-anchor="middle" font-size="12" font-weight="800" fill="var(--graf-gana)">10h: COIN·MINIMAX</text>
-      <text x="495" y="388" text-anchor="middle" font-size="12" font-weight="800" fill="var(--graf-gana)">SOXL + Web</text>
-      <text x="495" y="418" text-anchor="middle" font-size="12" fill="var(--suave)">Videos: anónimos</text>
-      <text x="495" y="446" text-anchor="middle" font-size="12" text-decoration="line-through" fill="var(--rojo)">Cashcat · GRVT</text>
-    </g>
-  </svg>`;
-  const micro = el('div', { class: 'mapa-micro' });
-  const renderMicro = () => {
-    const [tit, arr] = infoMap[mapaSel] || infoMap.popdex;
-    micro.replaceChildren(el('b', {}, tit), el('div', { class: 'mapa-chips' }, ...arr.map((t) => el('span', { class: 'mapa-chip' }, t))));
-  };
-  for (const g of wrap.querySelectorAll('[data-m]')) {
-    g.addEventListener('click', () => { mapaSel = g.getAttribute('data-m') || 'popdex'; renderMicro(); });
-  }
-  renderMicro();
-  const ult5 = opsCerradas().slice(0, 5);
-  const opsDiv = el('div', { class: 'mapa-ops' }, el('div', { class: 'mapa-ops-tit' }, 'Últimas operaciones cerradas'));
-  if (!ult5.length) opsDiv.append(el('div', { class: 'chica' }, 'Todavía cargando operaciones de hoy…'));
-  else for (const o of ult5) {
-    opsDiv.append(el('div', { class: 'mapa-op-fila' },
-      el('span', {}, `${cuandoOp(o.time)} · ${o.lugar} · ${o.m}`),
-      el('b', { class: o.neto >= 0 ? 'gana' : 'pierde' }, usd(o.neto))));
-  }
-  card.append(wrap, micro, opsDiv);
-  panelMapa.replaceChildren(card);
 }
 // ---------- LOS TRES NÚMEROS: GANANCIA DE HOY, GANANCIA TOTAL Y PLATA ----------
 // 27/11 (la mesa crítica): sólo plata de verdad, con el objetivo y el riesgo a la vista. 28/11 (ella: «Está muy compleja la
@@ -1777,11 +1645,11 @@ async function pedirAgenda() {
   else AGENDA.sinRespuesta = true;
   pintarNovedades();
 }
-// Se pide sola: si no hay la de hoy (cada 5 minutos mientras no conteste) y, con el desplegable abierto, cada 30 minutos.
+// Se pide sola: si no hay la de hoy (cada 5 minutos mientras no conteste) y, con la pestaña «Agenda» a la vista, cada 30 minutos.
 function mirarAgenda() {
   cargarAgenda();
   if (!leerCanal() || AGENDA.pidiendo || CARA.cerrada) return;
-  const espera = !agendaBien(AGENDA.dato) ? AGENDA_REINTENTO_MS : abiertos.has('agenda') ? AGENDA_CADA_MS : Infinity;
+  const espera = !agendaBien(AGENDA.dato) ? AGENDA_REINTENTO_MS : tabActiva === 'agenda' ? AGENDA_CADA_MS : Infinity;
   if (Date.now() - AGENDA.pedido > espera) pedirAgenda();
 }
 const agendaHora = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -1799,11 +1667,36 @@ function agendaHoy(r = AGENDA.dato, ahora = minutoBA()) {
   const cada = Array.isArray(r.c) ? r.c.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string') : [];
   return { xs, sigue, ahoraXs: xs.filter((x) => x.estado === 'ahora'), cada };
 }
-function resumenAgenda() {
-  const h = agendaHoy(); if (!h) return '';
-  if (h.ahoraXs.length) return `Ahora: ${h.ahoraXs[0].texto}`;
-  if (h.sigue) return `Sigue a las ${agendaHora(h.sigue.ini)}: ${h.sigue.texto}`;
-  return h.xs.length ? 'Por hoy ya pasó todo' : '';
+// 10/12 · LA PESTAÑA «📅 AGENDA» (ella: «Saca todo lo que hay y traslada lo que tenés en programado hoy. Agrega lo de toda
+// la semana. Lo de hoy visible lo demás en desplegable»). Hoy, a la vista; cada uno de los 6 días que siguen, en su desplegable
+// (cerrado: cuántas cosas hay). Lo manda el servidor en la misma respuesta («s»: [día, [[minuto, texto, fin?], …]]).
+const DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const diaAgenda = (d) => `${DIAS_SEM[new Date(d + 'T12:00:00Z').getUTCDay()]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+function semanaAgenda(r = AGENDA.dato) {
+  if (!agendaBien(r) || !Array.isArray(r.s)) return [];
+  return r.s.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && /^\d{4}-\d\d-\d\d$/.test(x[0]) && x[0] > r.d && Array.isArray(x[1]))
+    .map(([d, xs]) => [d, xs.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && typeof x[1] === 'string' && x[1])]);
+}
+function bloqueDiaAgenda(xs) {
+  const caja = el('div', { class: 'tarjeta nov' });
+  if (!xs.length) { caja.append(el('p', { class: 'chica' }, 'Nada agendado ese día.')); return caja; }
+  const lista = el('ul', { class: 'agenda' });
+  for (const x of xs) {
+    const fin = Number.isFinite(x[2]) && x[2] > x[0] ? x[2] : null;
+    lista.append(el('li', {}, el('span', { class: 'h' }, agendaHora(x[0]), ...(fin != null ? [el('span', { class: 'hasta' }, `a ${agendaHora(fin)}`)] : [])), el('span', { class: 'q' }, x[1])));
+  }
+  caja.append(lista);
+  return caja;
+}
+function pintarAgenda() {
+  mirarAgenda();
+  const hoy = diaDe(Date.now()), dia = diaAgenda(hoy);
+  const out = [el('h2', { class: 'agenda-hoy' }, 'Hoy, ' + dia), bloqueAgenda()];
+  for (const [d, xs] of semanaAgenda()) {
+    const n = xs.length;
+    out.push(...pliegue('agenda:' + d, diaAgenda(d), 'el ' + diaAgenda(d), () => [bloqueDiaAgenda(xs)], { resumen: n ? (n === 1 ? '1 cosa agendada' : n + ' cosas agendadas') : 'Nada agendado' }));
+  }
+  panelAgenda.replaceChildren(el('div', { class: 'pliegues agenda-semana' }, ...out));
 }
 function bloqueAgenda() {
   const h = agendaHoy(), caja = el('div', { class: 'tarjeta nov' });
@@ -1811,7 +1704,7 @@ function bloqueAgenda() {
     caja.append(el('p', { class: 'chica' }, AGENDA.pidiendo ? 'Preguntándole al servidor…' : AGENDA.sinRespuesta ? 'El servidor no contestó. Se le vuelve a preguntar solo en unos minutos.' : 'Todavía no llegó. Se le pregunta solo al servidor.'));
     return caja;
   }
-  if (!h.xs.length) caja.append(el('p', { class: 'chica' }, 'Hoy no hay nada con hora.'));
+  if (!h.xs.length) caja.append(el('p', { class: 'chica' }, 'Hoy no hay nada agendado.'));
   else {
     const lista = el('ul', { class: 'agenda' });
     for (const x of h.xs) {
@@ -1828,7 +1721,6 @@ function bloqueAgenda() {
 }
 function pintarHoyExtras() {
   const out = [];
-  mirarAgenda();
   if (plataHL || grafAhora || (N.dato && N.dato.arb)) out.push(bloqueArbitrajeSoga());
   if (plataHL || grafAhora) out.push(bloqueEscalaObjetivos());
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
@@ -1836,7 +1728,6 @@ function pintarHoyExtras() {
     const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
     out.push(...pliegue('envivo', 'En vivo', 'lo que está en vivo', () => [mercadosEl], { label: lblVivo, resumen: vivoInfo.alerta }));
   }
-  if (agendaBien(AGENDA.dato) || leerCanal()) out.push(...pliegue('agenda', 'Programado hoy', 'lo programado para hoy', () => [bloqueAgenda()], { label: '📅 Programado hoy', resumen: resumenAgenda() }));
   if (grafAhora) {
     const esTodo = !!(cajaDe(N.dato) && plataHL);
     const titGraf = 'Ganancia por día';
@@ -2809,7 +2700,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // Si hay que frenar, o con la letra muy grande, «Te toca» baja debajo de los botones de frenar.
   panelHoy.replaceChildren(frescoEl, plataEl, opsEl, hoyExtrasEl);
   panelMas.replaceChildren(mas);
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelMapa, panelMas);
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelAgenda, panelMas);
   pintarNovedades();   // «No te toca nada» depende del estado del motor, que se acaba de decidir
   // 01/12 08:30: con «Cómo fue el día» abierto, lo de los otros lugares se le pide a la PC cada 5 minutos (no en cada minuto)
   if (abiertos.has('hoy') && leerCanal() && !DIA.pidiendo && Date.now() - DIA.pedido > DIA_CADA_MS) pedirDia();
@@ -2957,7 +2848,7 @@ function pintarError(e) {
   if (app.firstChild !== tocaArriba) {
     panelHoy.replaceChildren(frescoEl, plataEl, opsEl, hoyExtrasEl);
     panelMas.replaceChildren(mas);
-    app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelMapa, panelMas);
+    app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelAgenda, panelMas);
   }
   pintarNovedades();
 }
@@ -3282,7 +3173,7 @@ function arrancar() {
   cargarOps();   // 01/12 13:30: lo último que contestó «ops», guardado en el teléfono
   panelHoy.replaceChildren(frescoEl, plataEl, opsEl, hoyExtrasEl);
   panelMas.replaceChildren(sesionEl, mas);
-  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelMapa, panelMas); pintarNovedades();
+  app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelAgenda, panelMas); pintarNovedades();
   fillsMem = null; ultimoDato = null;
   ordenesT = 0; ordenesMem = [];
   lecturaGen++; ocupado = false;   // 02/12: una lectura de antes (de otra cuenta o de antes de volver a arrancar) ya no pinta nada
