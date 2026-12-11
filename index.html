@@ -448,7 +448,7 @@ ul.mirado .ver.p { color: var(--prueba); }   /* «en prueba con plata»: violeta
 .plata .rot .chico { font-size: var(--f15); color: var(--suave); }
 .plata p.total { margin: 0; padding: 9px 0 10px; border-top: 1px solid var(--borde); font-size: var(--f17); line-height: 1.35; }
 .plata p.avisa { margin: 0 0 8px; font-size: var(--f15); line-height: 1.3; font-weight: 600; background: var(--info-fondo); color: var(--texto); border: 1px solid var(--info-borde); border-left: 4px solid var(--info-borde); border-radius: 8px; padding: 6px 10px; }
-/* 02/12 (AL DÍA): «Actualizado hace …», un renglón chico justo arriba de los números (un rótulo: 15, en el gris de siempre) */
+/* 02/12 (AL DÍA): «Actualizado a las …» (antes «hace …»), un renglón chico justo arriba de los números (un rótulo: 15, en el gris de siempre) */
 p.fresco { margin: -2px 2px 6px; font-size: var(--f15); line-height: 1.3; color: var(--suave); overflow-wrap: anywhere; }
 p.fresco:empty { display: none; }
 .plata .nota.suelta { margin: 0 0 10px; }
@@ -544,7 +544,7 @@ body.tapado main { visibility: hidden; }
 // +52,99): con el dato del freno son los suyos, y lo que la caja tenga de más o de menos se dice aparte (cuentas()). Y LA PÁGINA AL DÍA (ella: «El motor tarda en actualizar y lo tengo que cerrar y volver a abrir»): lo de
 // los otros lugares se pregunta solo cada 3 minutos mientras está a la vista (antes, sólo al abrir y al volver), al volver se
 // pide todo en el momento aunque lo anterior haya quedado colgado, ningún pedido espera más de unos segundos, si falla se
-// reintenta solo, y arriba dice «Actualizado hace …». Más abajo, «AL DÍA».
+// reintenta solo, y arriba dice «Actualizado a las …». Más abajo, «AL DÍA».
 const API ='https://api.hyperliquid.xyz/info', NTFY = 'https://ntfy.sh', CANAL_PROPIO = 'https://el-motor-canal.carpingo.workers.dev', CANAL_BASE = location.protocol === 'file:' ? NTFY : CANAL_PROPIO, BOLSA = 'https://app.hyperliquid.xyz/trade';
 const DEXES = ['io', 'xyz'];
 // 01/12: las posiciones se leen también en la bolsa principal (''), como hace total-de-todo.mjs: lo abierto ahí también es
@@ -859,7 +859,7 @@ function cargarNovedades() {
   try { const g = JSON.parse(localStorage.getItem(CLAVE_NOV) || 'null'); if (g && g.t > 0 && novBien(g.n)) { N.dato = g.n; N.recibido = g.t; N.t = g.d > 0 && g.d <= g.t ? g.d : g.t; N.nube = g.nube === true; if (C.pc === 'nada') C.nube = N.nube; } } catch { /* nada guardado */ }
 }
 // 02/12 (AL DÍA): N.t es la hora de los datos: la que trae la respuesta (cuándo la armó la PC o el servidor), si es creíble; si
-// no, cuándo llegó. Es la de «Actualizado hace …».
+// no, cuándo llegó. Es la de «Actualizado a las …».
 function recibirNovedades(r) {
   if (!r) { N.fresco = false; return; }   // la PC no contestó: queda lo último, y se dice de cuándo es
   if (novBien(r.novedades)) { N.dato = r.novedades; N.recibido = Date.now(); N.t = typeof r.t === 'number' && Math.abs(r.t - N.recibido) < 10 * 60000 ? Math.min(r.t, N.recibido) : N.recibido; N.fresco = true; N.nube = r.nube === true; try { localStorage.setItem(CLAVE_NOV, JSON.stringify({ t: N.recibido, d: N.t, n: N.dato, ...(N.nube ? { nube: true } : {}) })); } catch { /* sin lugar: queda en esta apertura */ } }
@@ -1029,7 +1029,7 @@ function plieguesNuevos(n) {
   return out;
 }
 const tocaArriba = el('div', {}), tocaAbajo = el('div', {}), plataEl = el('div', {}), hoyExtrasEl = el('div', { class: 'pliegues hoy-extras' });
-const frescoEl = el('p', { class: 'fresco' });   // 02/12 (AL DÍA): «Actualizado hace …», justo arriba de los números
+const frescoEl = el('p', { class: 'fresco' });   // 02/12 (AL DÍA): «Actualizado a las …», justo arriba de los números
 // «No te toca nada» se dice sólo cuando es cierto y recién dicho: lo acaba de decir la PC (no es lo guardado en el
 // teléfono), el archivo de las rondas está (n.t) y vino sin «toca», y nada está en rojo (ahí lo que manda es eso que falla).
 // Si no se sabe, no se dice.
@@ -3159,7 +3159,7 @@ async function revisarVersion(motivo) {
 // Ahora: mientras está a la vista, cada 10 minutos le pregunta sola a la PC (y «ops» cada 20); al volver a la página (también
 // cuando el iPhone la saca de su memoria, «pageshow», o cuando toma el foco) pide todo en el momento si lo último tiene más de
 // 2 min (120 s), aunque haya quedado algo colgado de antes de irse; si la PC no contesta, pregunta de nuevo a los 8 s (dos veces) y
-// después sigue cada 10 minutos; y arriba de los números dice «Actualizado hace …» con la hora de los datos (Hyperliquid, la de
+// después sigue cada 10 minutos; y arriba de los números dice «Actualizado a las …» con la hora de los datos (Hyperliquid, la de
 // la lectura; los otros lugares, la que trae la respuesta de la PC o del servidor). Nada sale de caché: los pedidos van con
 // «no-store» y la página no tiene service worker (la versión nueva la trae «LA PÁGINA SE ACTUALIZA SOLA», más abajo).
 // EL CANAL TIENE LÍMITE: ntfy.sh deja 250 mensajes por día por conexión (docs.ntfy.sh/publish, «Limitations»: «On ntfy.sh, the
@@ -3175,10 +3175,10 @@ function autoCuenta() {
 }
 const autoQueda = () => Date.now() - canalLleno >= CANAL_LLENO_MS && autoCuenta().n < AUTO_MAX_DIA;
 function contarAuto() { const a = autoCuenta(); a.n++; try { localStorage.setItem('auto1', JSON.stringify(a)); } catch { /* en memoria */ } }
-// «hace 12 s», «hace 4 min», o la hora si es de hace más de una hora y media
+// 11/12 08:20, ella: «Que diga actualizado a tal hora porque lo de 1min recién fue mentira»: siempre la hora de los datos
+// («a las 08:17», «ayer a las 23:10»), nunca «hace …» (con la página dormida en el iPhone, el «hace 1 min» quedaba pintado).
 function hace(t) {
-  const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
-  return s < 60 ? `hace ${s} s` : s < 90 * 60 ? `hace ${Math.floor(s / 60)} min` : cuandoEs(t).replace(/^hoy /, '');
+  return cuandoEs(t).replace(/^hoy /, '');
 }
 function pintarFresco() {
   const hl = ultimoBien, canal = !!leerCanal(), otros = canal && N.dato ? (N.t || N.recibido) : 0;
@@ -3198,7 +3198,7 @@ function refrescar(motivo) {
   if (abiertos.has('hoy') && Date.now() - DIA.pedido > 60000) pedirDia();
   pintarFresco();
 }
-// Cada 10 s, con la página a la vista: el «hace …», la cuenta si su reloj de cada minuto se durmió, y lo de la PC cada 3 minutos.
+// Cada 10 s, con la página a la vista: el «Actualizado a las …», la cuenta si su reloj de cada minuto se durmió, y lo de la PC cada 3 minutos.
 function alDia() {
   pintarFresco();
   if (document.hidden || CARA.cerrada) return;
