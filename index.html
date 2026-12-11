@@ -420,6 +420,7 @@ ul.agenda li { display: flex; gap: 12px; align-items: baseline; padding: 10px 0;
 ul.agenda li:first-child { border-top: 0; padding-top: 2px; }
 ul.agenda .h { flex: 0 0 auto; min-width: 3.2em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 ul.agenda .q { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+ul.agenda.tend .h { min-width: 5.4em; }   /* (11/12) tendencias: los rótulos («Premios», «Cambio»…) del mismo ancho, el texto alineado */
 ul.agenda .hasta { display: block; font-size: var(--f15); font-weight: 400; }   /* lo que dura: la hora en que termina, debajo (con letra grande no empuja el texto) */
 ul.agenda li.paso { color: var(--suave); } ul.agenda li.paso .h { font-weight: 400; }
 ul.agenda .marca { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: var(--f15); font-weight: 700; white-space: nowrap; }
@@ -558,6 +559,8 @@ const TOPE_DIA = 27, TOPE_TOTAL = 108, POSICION_MAX = 605, ORDENES_MAX = 7;   //
 // hasta ~262 por pata con el escalón de 250); ellas tienen su propio techo. En la apertura de EE.UU. (09:29 a 09:37 de NY, días
 // hábiles) se suma lo que puede abrir la apertura (46 órdenes de hasta 100 USD).
 const CARRY_PATAS = new Set(['xyz:SOXL', 'io:SOXL', 'io:SOXS', 'xyz:SOXS']), CARRY_MAX = 1200, APERTURA_MAX = 4600;
+// 11/12/2026 11:20: seguir cuentas ganadoras (motor/REGLA-seguir-cuentas.txt): hasta 10 posiciones de hasta 15 USD = 150 más.
+const SEGUIR_MAX = 150;
 function enApertura(t = Date.now()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
   if (p.weekday === 'Sat' || p.weekday === 'Sun') return false;
@@ -1689,7 +1692,7 @@ async function pedirAgenda() {
 function mirarAgenda() {
   cargarAgenda();
   if (!leerCanal() || AGENDA.pidiendo || CARA.cerrada) return;
-  const espera = !agendaBien(AGENDA.dato) ? AGENDA_REINTENTO_MS : tabActiva === 'agenda' ? AGENDA_CADA_MS : Infinity;
+  const espera = !agendaBien(AGENDA.dato) ? AGENDA_REINTENTO_MS : tabActiva === 'agenda' ? AGENDA_CADA_MS : 60 * 60000;   // (11/12) con Hoy, cada hora: trae las tendencias
   if (Date.now() - AGENDA.pedido > espera) pedirAgenda();
 }
 const agendaHora = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -1731,7 +1734,7 @@ function bloqueDiaAgenda(xs) {
 function pintarAgenda() {
   mirarAgenda();
   const hoy = diaDe(Date.now()), dia = diaAgenda(hoy);
-  const out = [el('h2', { class: 'agenda-hoy' }, 'Hoy, ' + dia), bloqueAgenda()];
+  const out = [el('h2', { class: 'agenda-hoy' }, 'Hoy, ' + dia), bloqueAgenda(), el('h2', { class: 'agenda-hoy' }, '📰 Tendencias de hoy'), bloqueTendencias()];
   for (const [d, xs] of semanaAgenda()) {
     const n = xs.length;
     out.push(...pliegue('agenda:' + d, diaAgenda(d), 'el ' + diaAgenda(d), () => [bloqueDiaAgenda(xs)], { resumen: n ? (n === 1 ? '1 cosa agendada' : n + ' cosas agendadas') : 'Nada agendado' }));
@@ -1759,8 +1762,33 @@ function bloqueAgenda() {
   if (AGENDA.recibido && AGENDA.sinRespuesta) caja.append(el('p', { class: 'chica gris' }, `Es la que llegó a las ${new Date(AGENDA.recibido).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })}; el servidor no contestó la última vez.`));
   return caja;
 }
+// ---------- TENDENCIAS DE HOY (11/12/2026, ella: «si» a leer X y Discord todos los días) ----------
+// Llegan con la agenda («tn»: [[tipo, texto]], «th»: cuándo se armó). Las arma un programa en motor2 con los anuncios de
+// Discord (cada hora) y la ronda de X de la madrugada (motor/tendencias/tendencias.mjs). Lo de afuera se muestra como texto,
+// sin enlaces. Al celu (aviso) llega sólo un riesgo en un lugar con plata; esto es para mirar cuando quiera.
+const TIPO_TEND = { riesgo: '⚠ Riesgo', premio: 'Premios', cambio: 'Cambio', nuevo: 'Nuevo', aviso: 'Anuncio' };
+function tendencias() { const r = AGENDA.dato; return r && Array.isArray(r.tn) ? r.tn.filter((x) => Array.isArray(x) && TIPO_TEND[x[0]] && typeof x[1] === 'string') : null; }
+function resumenTendencias() {
+  const t = tendencias(); if (!t) return '';
+  if (t.some((x) => x[0] === 'riesgo')) return '⚠ hay un riesgo';
+  return t.length ? (t.length === 1 ? '1 novedad' : t.length + ' novedades') : 'nada nuevo';
+}
+function bloqueTendencias() {
+  const t = tendencias(), caja = el('div', { class: 'tarjeta nov' });
+  if (!t) { caja.append(el('p', { class: 'chica' }, AGENDA.pidiendo ? 'Preguntándole al servidor…' : 'Todavía no hay. Se arman con los anuncios de Discord y lo que se lee en X.')); return caja; }
+  if (!t.length) caja.append(el('p', {}, 'Nada nuevo en los anuncios ni en X.'));
+  else {
+    const lista = el('ul', { class: 'agenda tend' });
+    for (const [tipo, texto] of t) lista.append(el('li', {}, el('span', { class: 'h' }, TIPO_TEND[tipo]), el('span', { class: 'q' }, texto)));
+    caja.append(lista);
+  }
+  const th = Number(AGENDA.dato.th);
+  if (th > 0) caja.append(el('p', { class: 'chica gris' }, `Armado a las ${new Date(th).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })}. Discord se lee cada hora; X, de madrugada.`));
+  return caja;
+}
 function pintarHoyExtras() {
   const out = [];
+  mirarAgenda();   // (11/12) trae también las tendencias
   if (plataHL || grafAhora || (N.dato && N.dato.arb)) out.push(bloqueArbitrajeSoga());
   if (plataHL || grafAhora) out.push(bloqueEscalaObjetivos());
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
@@ -1775,6 +1803,7 @@ function pintarHoyExtras() {
     out.push(...pliegue('grafdia', 'Ganancia por día', 'ganancia por día', () => [grafico(grafAhora.dias, grafAhora.hoy, grafAhora.abierta, grafAhora.cuenta)], { label: titGraf }));
   }
   const miradoHoy = N.dato && Array.isArray(N.dato.mirado) ? tarjetaMirado(N.dato) : null;
+  out.push(...pliegue('tendencias', 'Tendencias de hoy', 'las tendencias de hoy', () => [bloqueTendencias()], { label: '📰 Tendencias de hoy', resumen: resumenTendencias() }));
   if (miradoHoy) out.push(...pliegue('mirado', 'En marcha y en prueba', 'lo que está en marcha y en prueba', () => [tarjetaMirado(N.dato)], { label: 'En marcha y en prueba', resumen: miradoHoy.dataset.resumen || '' }));
   hoyExtrasEl.replaceChildren(...out);
 }
@@ -2667,7 +2696,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   const abierta = posiciones.reduce((t, x) => t + +x.unrealizedPnl, 0);
   const valorPos = posiciones.filter((x) => !CARRY_PATAS.has(x.coin)).reduce((t, x) => t + Math.abs(+x.positionValue), 0), tam = p ? +p.szi : 0;
   const valorCarry = posiciones.filter((x) => CARRY_PATAS.has(x.coin)).reduce((t, x) => t + Math.abs(+x.positionValue), 0);
-  const posDeMas = valorPos > POSICION_MAX + (enApertura() ? APERTURA_MAX : 0) || valorCarry > CARRY_MAX;   // 11/12
+  const posDeMas = valorPos > POSICION_MAX + SEGUIR_MAX + (enApertura() ? APERTURA_MAX : 0) || valorCarry > CARRY_MAX;   // 11/12 (+ SEGUIR_MAX, 11:20)
   const dias = sumarDias(fills);
   let total = 0, nTotal = 0; for (const v of dias.values()) { total += v.g; nTotal += v.n; }
   const dia = dias.get(hoyDia)?.g || 0, nDia = dias.get(hoyDia)?.n || 0;
