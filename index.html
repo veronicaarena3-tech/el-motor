@@ -560,7 +560,7 @@ const TOPE_DIA = 27, TOPE_TOTAL = 108, POSICION_MAX = 605, ORDENES_MAX = 7;   //
 // hábiles) se suma lo que puede abrir la apertura (46 órdenes de hasta 100 USD).
 const CARRY_PATAS = new Set(['xyz:SOXL', 'io:SOXL', 'io:SOXS', 'xyz:SOXS']), CARRY_MAX = 1200, APERTURA_MAX = 4600;
 // 11/12/2026 11:20: seguir cuentas ganadoras (motor/REGLA-seguir-cuentas.txt): hasta 10 posiciones de hasta 15 USD = 150 más.
-const SEGUIR_MAX = 600;   // 11/12 13:05: la escalera de seguir cuentas (12/25/50 USD por posición, hasta 10): ≤ 600
+const SEGUIR_MAX = 900;   // 11/12 13:40: seguir cuentas con la A a 300 por copia (techo 360, una a la vez) + 9 × 60 de la escalera: ≤ 900 (antes 600)
 function enApertura(t = Date.now()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
   if (p.weekday === 'Sat' || p.weekday === 'Sun') return false;
