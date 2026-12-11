@@ -192,6 +192,11 @@ button.ops-filtro[aria-pressed="true"] { border-width: 3px; border-color: var(--
 .ops-bloque { margin: 8px 0 4px; }
 .totalplata-card { padding: 10px 12px; }
 .totalplata-card .kpi-grid { border-top: 0; padding: 0; }
+/* 10/12: «Total y plata» por mes. El gran total va debajo, a lo ancho; «Ver otros meses», un renglón que se toca (56 de alto). */
+.totalplata-card .kpi-gran { margin-top: 8px; }
+.totalplata-card .pliegue-cuerpo + .kpi-gran { margin-top: 0; }
+.totalplata-card button.pliegue.adentro { margin-top: 8px; padding: 8px 2px; }
+.totalplata-card ul.pormes li { align-items: baseline; }
 .operando-wrap { margin-bottom: 12px; }
 /* 01/12 13:30: «Lo que está haciendo» y «Actividades ahora» */
 p.bajada { margin: -2px 2px 8px; font-size: var(--f17); line-height: 1.35; color: var(--suave); }
@@ -1226,12 +1231,36 @@ function bloquePlata() {
     ...(d && d.nivel > 0 ? [el('div', { class: 'campana-chip' }, `🔔 +${d.nivel} USD · ${hora(d.cuando)}`)] : []),
     ...k.avisos.map((t) => el('p', { class: 'avisa' }, t)));
 }
+// 10/12 · «TOTAL Y PLATA», POR MES (ella: «total y plata que sea mensual y se puedan observar otros meses en un desplegable y
+// también el gran total»). Arriba, el mes en curso: lo ganado desde el último cierre de mes (el total de ahora − caja.mb[0]) y
+// la plata de ahora. Debajo, el gran total (el «En total» de siempre, con su tope) y «Ver otros meses»: cada mes cerrado con lo
+// que ganó, la plata con que cerró y lo que entró de afuera ese mes, el más nuevo primero. Los cierres los manda quien contesta
+// (caja.m y caja.mb: motor/celu-novedades.mjs, leerMeses). Si no llegan (un control viejo), queda sólo «En total», como antes.
+const MES_NOMBRE = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function mesesDe(caja) {
+  const num = (x) => typeof x === 'number' && Number.isFinite(x);
+  if (!caja || !Array.isArray(caja.mb) || caja.mb.length < 2 || !num(caja.mb[0]) || !num(caja.mb[1])) return null;
+  const filas = (Array.isArray(caja.m) ? caja.m : []).filter((e) => Array.isArray(e) && Number.isInteger(e[0]) && e[0] % 100 >= 1 && e[0] % 100 <= 12 && num(e[1]) && num(e[2]) && num(e[3]));
+  return { base: caja.mb[0], entroBase: caja.mb[1], filas };
+}
+function listaMeses(ms) {
+  const lista = el('ul', { class: 'ops pormes' });
+  for (const [aamm, gano, plataCierre, entro] of [...ms.filas].reverse())
+    lista.append(el('li', {},
+      el('span', { class: 'que' }, `${mayus(MES_NOMBRE[(aamm % 100) - 1])} ${2000 + Math.floor(aamm / 100)}`, el('span', { class: 'gris' }, `Plata al cierre ${dos(plataCierre)} · entró ${dos(entro)}`)),
+      el('span', { class: 'res ' + clase(gano) }, usd(gano))));
+  return lista;
+}
 function bloqueTotalYPlata() {
   const k = cuentas(), nLugares = 1 + k.conX.length + (k.caja && Array.isArray(k.caja.o) ? k.caja.o.length : k.anotada.length);
   const abiertoPlata = abiertos.has('plata');
   const pctMargen = Math.min(100, Math.max(0, Math.round((k.quedan / TOPE_TOTAL) * 100)));
-  const cajaTotal = el('div', { class: 'kpi-box' },
-    el('div', { class: 'kpi-inline' }, 'En total: ', el('b', { class: 'kpi-val-i ' + clase(k.total) }, usd(k.total))),
+  const ms = mesesDe(k.caja), delMes = ms ? k.total - ms.base : null, entroMes = ms ? k.caja.entro - ms.entroBase : null;
+  const cajaMes = ms ? el('div', { class: 'kpi-box' },
+    el('div', { class: 'kpi-inline' }, `${mayus(MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1])}: `, el('b', { class: 'kpi-val-i ' + clase(delMes) }, usd(delMes))),
+    el('span', { class: 'kpi-sub' }, Math.abs(entroMes) >= 0.005 ? `Este mes entró ${dos(entroMes)}` : 'Este mes no entró plata')) : null;
+  const cajaTotal = el('div', { class: 'kpi-box' + (ms ? ' kpi-gran' : '') },
+    el('div', { class: 'kpi-inline' }, ms ? 'Gran total: ' : 'En total: ', el('b', { class: 'kpi-val-i ' + clase(k.total) }, usd(k.total))),
     el('div', { class: 'progreso-wrap' },
       el('div', { class: 'progreso-pista', 'aria-hidden': 'true' }, el('div', { class: 'progreso-lleno ' + (pctMargen > 40 ? 'gana' : 'ojo'), style: `width:${pctMargen}%` }))),
     el('span', { class: 'kpi-sub' }, `Tope −${TOPE_TOTAL} · quedan ${dos(k.quedan)}`));
@@ -1247,7 +1276,9 @@ function bloqueTotalYPlata() {
     const x = document.querySelector('[data-p="plata"]'); if (x) { try { x.focus({ preventScroll: true }); } catch { /* */ } }
   });
   const cuerpoPlata = abiertoPlata ? el('div', { class: 'pliegue-cuerpo' }, listaPlata(k)) : null;
-  return el('div', { class: 'tarjeta plata totalplata-card' }, el('div', { class: 'kpi-grid' }, cajaTotal, btnPlata), ...(cuerpoPlata ? [cuerpoPlata] : []));
+  if (!ms) return el('div', { class: 'tarjeta plata totalplata-card' }, el('div', { class: 'kpi-grid' }, cajaTotal, btnPlata), ...(cuerpoPlata ? [cuerpoPlata] : []));
+  const otros = ms.filas.length ? pliegue('meses', 'Otros meses', 'otros meses', () => [listaMeses(ms)], { adentro: true, resumen: ms.filas.length === 1 ? '1 mes' : ms.filas.length + ' meses' }) : [];
+  return el('div', { class: 'tarjeta plata totalplata-card' }, el('div', { class: 'kpi-grid' }, cajaMes, btnPlata), ...(cuerpoPlata ? [cuerpoPlata] : []), cajaTotal, ...otros);
 }
 let vivoInfo = { hay: false, n: 0, alerta: '' };
 const ESCALA_OBJETIVOS = [
@@ -1977,6 +2008,7 @@ function tarjetaNumeros(k) {
   if (k.fz && k.deCaja) ps.push(`Cómo se cuenta (08/12): «Hoy» y «En total» son lo que valen hoy todas las cuentas y billeteras (${dos(k.hay)}) menos lo que entró de afuera (${dos(k.caja.entro)}).` + (k.baseT ? ` «Hoy» es la diferencia con el total de ${cuandoEs(k.baseT)} (${usd(k.caja.base)}).` : '') + ` Los topes los cuenta el freno, sólo con lo confirmado: hoy ${usd(k.hoyTope)} y en total ${usd(k.totalTope)}. Si las cuentas se apartan del freno en más de ${DESVIO_CAJA} USD (plata sin anotar o en viaje), arriba va el freno.`);
   else if (k.fz) ps.push(`Cómo se cuenta (02/12): «Hoy» y «En total» son lo que ganan o pierden los programas operando, en todos los lugares. Lo cuenta el freno de los topes, que no se mueve con plata que entra ni con plata que viaja entre lugares; con esos mismos números frena.` + (k.porCaja != null ? ` Por caja (lo que valen hoy todas las cuentas, ${dos(k.hay)}, menos lo que entró de afuera, ${dos(k.caja.entro)}) da ${usd(k.porCaja)}.` : ''));
   else if (k.caja) ps.push(`Cómo se cuenta: lo que valen hoy todas las cuentas y billeteras (${dos(k.hay)}) menos lo que entró de afuera (${dos(k.caja.entro)}).` + (k.baseT ? ` «Hoy» es la diferencia con el total de ${cuandoEs(k.baseT)} (${usd(k.caja.base)}).` : ''));
+  { const ms = mesesDe(k.caja); if (ms) ps.push(`«${mayus(MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1])}» en «Total y plata» es el gran total menos el total con que cerró el mes pasado (${usd(ms.base)}).`); }   // 10/12: por mes
   if (!k.caja) ps.push(...k.sinContar);   // con la caja no hace falta: el total ya cuenta lo que vale cada lugar, se mida desde cuando se mida
   ps.push(`En Hyperliquid solo, lo de hoy da ${usd(plataHL.dia)} y desde el principio ${usd(plataHL.total)}: es lo que muestra el gráfico.` + (plataHL.completo ? '' : ' Faltan operaciones viejas: la bolsa no las dio todas.'));
   return el('div', { class: 'tarjeta nov' }, ...ps.map((t) => el('p', {}, t)));
