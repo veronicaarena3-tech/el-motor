@@ -553,7 +553,16 @@ const DEXES_POS = ['', 'io', 'xyz'];
 const MIDS_CADA_MS = 10 * 60000;   // el precio de las fichas que no son dólares (hoy, menos de 1 USD de HYPE): alcanza cada 10 minutos
 // 26/11/2026: el tope total es −45 (desde el 25/11) y el de órdenes se cuenta POR MERCADO (el motor opera hasta 6 a la
 // vez): 3 filas por lado y la salida. Los frenos puestos en la bolsa no cuentan.
-const TOPE_DIA = 15, TOPE_TOTAL = 60, POSICION_MAX = 605, ORDENES_MAX = 7;   // 29/11: −15 y −60 con su OK
+const TOPE_DIA = 27, TOPE_TOTAL = 108, POSICION_MAX = 605, ORDENES_MAX = 7;   // 10/12 13:49: −27 y −108, etapa 2 del plan de 4.000, con su OK (antes −15 y −60)
+// 11/12/2026: la alarma de «más posición de lo permitido» no cuenta las cuatro patas del carry de SOXL/SOXS (motor/carry: tapadas,
+// hasta ~262 por pata con el escalón de 250); ellas tienen su propio techo. En la apertura de EE.UU. (09:29 a 09:37 de NY, días
+// hábiles) se suma lo que puede abrir la apertura (46 órdenes de hasta 100 USD).
+const CARRY_PATAS = new Set(['xyz:SOXL', 'io:SOXL', 'io:SOXS', 'xyz:SOXS']), CARRY_MAX = 1200, APERTURA_MAX = 4600;
+function enApertura(t = Date.now()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  if (p.weekday === 'Sat' || p.weekday === 'Sun') return false;
+  const m = +p.hour * 60 + +p.minute; return m >= 9 * 60 + 29 && m <= 9 * 60 + 37;
+}
 const OBJETIVO_DIA = 100;   // 04/12 (ella): meta 100 USD por día (30 USD es el mínimo aceptable)
 // 08/12 (cuentas()): arriba va la caja; si se aparta del freno en más de un día de tope, es plata sin anotar o en viaje (02/12) y
 // arriba va el freno. Lo que la caja lleva de más o de menos que el freno se dice desde 1 USD (los centavos no importan).
@@ -2656,7 +2665,9 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // Todos los mercados del dex: el motor puede cambiar de mercado (20/11: io:OAI y después io:PRL).
   const p = posiciones.find((x) => +x.szi !== 0);
   const abierta = posiciones.reduce((t, x) => t + +x.unrealizedPnl, 0);
-  const valorPos = posiciones.reduce((t, x) => t + Math.abs(+x.positionValue), 0), tam = p ? +p.szi : 0;
+  const valorPos = posiciones.filter((x) => !CARRY_PATAS.has(x.coin)).reduce((t, x) => t + Math.abs(+x.positionValue), 0), tam = p ? +p.szi : 0;
+  const valorCarry = posiciones.filter((x) => CARRY_PATAS.has(x.coin)).reduce((t, x) => t + Math.abs(+x.positionValue), 0);
+  const posDeMas = valorPos > POSICION_MAX + (enApertura() ? APERTURA_MAX : 0) || valorCarry > CARRY_MAX;   // 11/12
   const dias = sumarDias(fills);
   let total = 0, nTotal = 0; for (const v of dias.values()) { total += v.g; nTotal += v.n; }
   const dia = dias.get(hoyDia)?.g || 0, nDia = dias.get(hoyDia)?.n || 0;
@@ -2707,7 +2718,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   else if (fz && (fz.fd || fz.dia <= -TOPE_DIA)) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy va ${todos(fz.dia)}. ${fz.fd ? 'El freno de los topes los paró hasta mañana.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
   else if (!fz && totalCon <= -TOPE_TOTAL) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `Hyperliquid perdió ${plano(-totalCon)} en total. El programa paró solo y no vuelve a operar hasta que lo decidas. No hace falta hacer nada.`; }
   else if (!fz && diaCon <= -TOPE_DIA) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy Hyperliquid perdió ${plano(-diaCon)}. El programa frena solo hasta mañana. No hace falta hacer nada.`; }
-  else if (valorPos > POSICION_MAX || demasiadas) { tipo = 'alto'; corto = 'Algo raro'; grande = 'Algo raro: el guardián actúa'; chico = 'Hay más posición u órdenes de lo permitido. El guardián las saca solo y avisa a Claude.'; }
+  else if (posDeMas || demasiadas) { tipo = 'alto'; corto = 'Algo raro'; grande = 'Algo raro: el guardián actúa'; chico = 'Hay más posición u órdenes de lo permitido. El guardián las saca solo y avisa a Claude.'; }
   else if (fz && fz.dia <= -0.7 * TOPE_DIA) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `Hoy va ${todos(fz.dia)}. Si llega a −${TOPE_DIA} USD, el freno de los topes para todo solo.`; }
   else if (!fz && diaCon <= -0.7 * TOPE_DIA) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `En Hyperliquid hoy va ${usd(diaCon)}. Si llega a −${TOPE_DIA} USD, para solo.`; }
   else if (!nTotal && !nuestras.length && !otrosActivos.length) { tipo = 'nada'; corto = 'Sin operar'; grande = 'Todavía sin operar'; chico = 'La cuenta no tiene operaciones ni órdenes. Cuando el programa arranque, aparecen acá.'; }
