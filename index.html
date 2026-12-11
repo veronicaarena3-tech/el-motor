@@ -1257,7 +1257,7 @@ function bloqueTotalYPlata() {
   const ms = mesesDe(k.caja), delMes = ms ? k.total - ms.base : null, entroMes = ms ? k.caja.entro - ms.entroBase : null;
   const cajaMes = ms ? el('div', { class: 'kpi-box' },
     el('div', { class: 'kpi-inline' }, `${mayus(MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1])}: `, el('b', { class: 'kpi-val-i ' + clase(delMes) }, usd(delMes)))) : null;
-  // 11/12 13:55, ella: «Entró, plata y gran total que no estén visibles sin tap»: a la vista queda sólo el mes; lo demás, en un desplegable
+  // 11/12 14:40, ella: «Entró, plata y gran total que no estén visibles sin tap»: a la vista queda sólo el mes; lo demás, en un desplegable
   const cajaEntro = ms && Math.abs(entroMes) >= 0.005 ? el('div', { class: 'kpi-box' }, el('div', { class: 'kpi-inline' }, 'Entró: ', el('b', { class: 'kpi-val-i' }, dos(entroMes)))) : null;
   const cajaTotal = el('div', { class: 'kpi-box' + (ms ? ' kpi-gran' : '') },
     el('div', { class: 'kpi-inline' }, ms ? 'Gran total: ' : 'En total: ', el('b', { class: 'kpi-val-i ' + clase(k.total) }, usd(k.total))),
