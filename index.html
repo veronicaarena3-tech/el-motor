@@ -1256,8 +1256,9 @@ function bloqueTotalYPlata() {
   const pctMargen = Math.min(100, Math.max(0, Math.round((k.quedan / TOPE_TOTAL) * 100)));
   const ms = mesesDe(k.caja), delMes = ms ? k.total - ms.base : null, entroMes = ms ? k.caja.entro - ms.entroBase : null;
   const cajaMes = ms ? el('div', { class: 'kpi-box' },
-    el('div', { class: 'kpi-inline' }, `${mayus(MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1])}: `, el('b', { class: 'kpi-val-i ' + clase(delMes) }, usd(delMes))),
-    ...(Math.abs(entroMes) >= 0.005 ? [el('span', { class: 'kpi-sub' }, `Entró ${dos(entroMes)}`)] : [])) : null;
+    el('div', { class: 'kpi-inline' }, `${mayus(MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1])}: `, el('b', { class: 'kpi-val-i ' + clase(delMes) }, usd(delMes)))) : null;
+  // 11/12 13:55, ella: «Entró, plata y gran total que no estén visibles sin tap»: a la vista queda sólo el mes; lo demás, en un desplegable
+  const cajaEntro = ms && Math.abs(entroMes) >= 0.005 ? el('div', { class: 'kpi-box' }, el('div', { class: 'kpi-inline' }, 'Entró: ', el('b', { class: 'kpi-val-i' }, dos(entroMes)))) : null;
   const cajaTotal = el('div', { class: 'kpi-box' + (ms ? ' kpi-gran' : '') },
     el('div', { class: 'kpi-inline' }, ms ? 'Gran total: ' : 'En total: ', el('b', { class: 'kpi-val-i ' + clase(k.total) }, usd(k.total))),
     el('div', { class: 'progreso-wrap' },
@@ -1277,7 +1278,9 @@ function bloqueTotalYPlata() {
   const cuerpoPlata = abiertoPlata ? el('div', { class: 'pliegue-cuerpo' }, listaPlata(k)) : null;
   if (!ms) return el('div', { class: 'tarjeta plata totalplata-card' }, el('div', { class: 'kpi-grid' }, cajaTotal, btnPlata), ...(cuerpoPlata ? [cuerpoPlata] : []));
   const otros = ms.filas.length ? pliegue('meses', 'Otros meses', 'otros meses', () => [listaMeses(ms)], { adentro: true, resumen: ms.filas.length === 1 ? '1 mes' : ms.filas.length + ' meses' }) : [];
-  return el('div', { class: 'tarjeta plata totalplata-card' }, el('div', { class: 'kpi-grid' }, cajaMes, btnPlata), ...(cuerpoPlata ? [cuerpoPlata] : []), cajaTotal, ...otros);
+  const detalle = () => [el('div', { class: 'kpi-grid' }, ...(cajaEntro ? [cajaEntro] : []), btnPlata), ...(cuerpoPlata ? [cuerpoPlata] : []), cajaTotal];
+  const masPlata = pliegue('plataytotal', 'Entró, plata y gran total', 'entró, plata y gran total', detalle, { adentro: true, label: 'Entró, plata y gran total' });
+  return el('div', { class: 'tarjeta plata totalplata-card' }, cajaMes, ...masPlata, ...otros);
 }
 let vivoInfo = { hay: false, n: 0, alerta: '' };
 const ESCALA_OBJETIVOS = [
