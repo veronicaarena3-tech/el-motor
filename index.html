@@ -876,7 +876,7 @@ function cuandoEs(t) {
 // Si lo que se muestra no lo dijo la PC recién, se dice de cuándo es.
 function deCuando() {
   if (N.fresco || !N.dato) return null;
-  return C.pc === 'callada' ? `${mayus(NADIE)}. Esto es lo último que dijo ${quien(N.nube)}, ${cuandoEs(N.recibido)}: puede haber cambiado.` : `Lo último que dijo ${quien(N.nube)}, ${cuandoEs(N.recibido)}. Le estoy preguntando de nuevo…`;
+  return C.pc === 'callada' ? `Sin respuesta · dato de ${cuandoEs(N.recibido)}` : `Dato de ${cuandoEs(N.recibido)} · …`;   // 11/12 12:40: en corto
 }
 const textos = (xs) => (Array.isArray(xs) ? xs.filter((x) => typeof x === 'string' && x) : []);
 function tarjetaToca(n) {
@@ -885,32 +885,26 @@ function tarjetaToca(n) {
   if (typeof t.detalle === 'string' && t.detalle) caja.append(el('p', { class: 'como' }, t.detalle));
   if (sigue.length) caja.append(el('p', { class: 'sigue' }, el('b', {}, 'Después: '), sigue.join(' → ')));
   if (viejo) caja.append(el('p', { class: 'como gris' }, viejo));
-  else if (n.t > 0) caja.append(el('p', { class: 'cuando' }, `Anotado ${cuandoEs(n.t)}.`));
+  else if (n.t > 0) caja.append(el('p', { class: 'cuando' }, cuandoEs(n.t)));
   return caja;
 }
 // El lugar nuevo cuando ya opera con plata: lo mismo que se dice de los mercados de siempre.
 function fraseOpera(o) {
-  const QUIETO = { frenado: 'Frenado: no opera hasta que lo decidas.', 'tope-total': 'Paró solo: tocó su tope total.', 'tope-dia': 'Paró por hoy: tocó su tope del día.', pausa: 'En pausa por el freno' + (o.hasta ? ' hasta las ' + o.hasta : '') + '.', 'sin-tamano': 'En pausa: no pone órdenes.', vueltas: 'Hizo todas sus vueltas: cierra y termina.', ciego: 'Quieto: no puede leer la cuenta o sus llenadas.', quieto: 'Quieto por ahora.' };
-  // Qué hace el programa. Lo ganado o perdido NO sale de acá: sale de lo que vale la cuenta (fraseCuenta).
-  // 28/11: si terminó solo (vencida la tanda, PARAR, el tope o sus vueltas), lo dice con la hora: no está «apagado».
-  if (!o.corre) return o.fin && o.visto > 0 ? `El programa terminó ${cuandoEs(o.visto)}.` : 'El programa no está corriendo ahora' + (o.visto > 0 ? ` (último dato: ${cuandoEs(o.visto)})` : '') + '.';
-  if (o.quieto) return QUIETO[o.quieto] || QUIETO.quieto;
-  if (o.usd > 0) return `Opera con órdenes de ${cifra(o.usd)} USD` + (o.puestas > 0 ? ` (${o.puestas === 1 ? '1 puesta' : o.puestas + ' puestas'} ahora)` : '') + (o.vence > Date.now() ? `, hasta ${cuandoEs(o.vence)}` : '') + '.';
-  return 'En pausa: no pone órdenes.';
+  // 11/12 12:40, ella: «menos texto en todo el motor en el celu, titulos y numeros»: en corto, con sus números.
+  if (!o.corre) return o.fin && o.visto > 0 ? 'terminó ' + cuandoCorto(o.visto) : 'apagado' + (o.visto > 0 ? ' · ' + cuandoCorto(o.visto) : '');
+  if (o.quieto) return (QUIETO_CORTO[o.quieto] || QUIETO_CORTO.quieto) + (o.quieto === 'pausa' && o.hasta ? ' · hasta ' + o.hasta : '');
+  if (o.usd > 0) return [cifra(o.usd) + ' USD c/u', o.puestas > 0 ? o.puestas + (o.puestas === 1 ? ' puesta' : ' puestas') : '', o.vence > Date.now() ? 'hasta ' + cuandoCorto(o.vence) : ''].filter(Boolean).join(' · ');
+  return 'en pausa';
 }
-// 27/11 (mesa crítica): lo que vale la cuenta de ese lugar, como la ve su guardián. De acá sale cuánto lleva: de la plata
-// de verdad de la cuenta, no de la cuenta que lleva el programa por dentro.
-// 28/11: «quieta» = nada en juego (sin órdenes, sin posición y sin programa corriendo): si el guardián ya no la mira, es
-// porque salió solo al final, y se dice sin la cruz.
+// Lo que vale la cuenta de ese lugar, como la ve su guardián (de acá sale cuánto lleva). «quieta»: nada en juego.
 function fraseCuenta(x, quieta = false) {
-  const partes = ['La cuenta vale ', el('b', {}, plano(x.vale))];
-  if (typeof x.lleva === 'number') partes.push(': lleva ', el('b', { class: clase(x.lleva) }, usd(x.lleva)), x.desde > 0 ? ` desde ${cuandoEs(x.desde)}` : '');
-  partes.push('. ');
-  if (x.tope > 0) partes.push(`El programa frena solo si pierde ${plano(x.tope)}. `);
-  partes.push(x.pos ? 'Tiene una posición abierta. ' : x.ordenes > 0 ? `Sin posición; ${x.ordenes === 1 ? '1 orden puesta' : x.ordenes + ' órdenes puestas'}. ` : 'Sin posición ni órdenes. ');
-  if (x.limp > 0) partes.push(`El guardián la frenó ${x.limp === 1 ? 'una vez' : x.limp + ' veces'}` + (typeof x.motivo === 'string' && x.motivo ? `: ${x.motivo}` : '') + '. ');
-  if (x.parar) partes.push('Tiene el freno puesto. ');
-  partes.push(!x.corre ? (quieta ? `El guardián dejó de mirarla ${cuandoEs(x.visto)}, con todo cerrado.` : `✖ El guardián no la mira desde ${cuandoEs(x.visto)}.`) : N.fresco ? 'El guardián la está mirando.' : `Dato del guardián: ${cuandoEs(x.visto)}.`);
+  const partes = ['Vale ', el('b', {}, plano(x.vale))];
+  if (typeof x.lleva === 'number') partes.push(' · ', el('b', { class: clase(x.lleva) }, usd(x.lleva)), x.desde > 0 ? ' desde ' + cuandoCorto(x.desde) : '');
+  if (x.tope > 0) partes.push(' · tope −' + redondo(x.tope));
+  partes.push(' · ' + (x.pos ? 'posición abierta' : x.ordenes > 0 ? x.ordenes + (x.ordenes === 1 ? ' orden' : ' órdenes') : '0 órdenes'));
+  if (x.limp > 0) partes.push(' · frenada ' + x.limp + (x.limp === 1 ? ' vez' : ' veces'));
+  if (x.parar) partes.push(' · freno puesto');
+  partes.push(!x.corre ? (quieta ? ' · cerrada ' + cuandoCorto(x.visto) : ' · ✖ guardián sin mirar desde ' + cuandoCorto(x.visto)) : N.fresco ? ' · guardián ✔' : ' · dato ' + cuandoCorto(x.visto));
   return partes;
 }
 // 28/11: un lugar que no es Extended (Hibachi, Reya…), en «Ver más detalle»: lo que hace cada programa y lo que vale su
@@ -918,8 +912,8 @@ function fraseCuenta(x, quieta = false) {
 function tarjetaLugar(l) {
   const caja = el('div', { class: 'tarjeta nov' });
   for (const o of l.op) caja.append(el('p', {}, el('b', {}, String(o.m) + ' · '), fraseOpera(o)));
-  if (!l.op.length) caja.append(el('p', {}, 'Su programa todavía no arrancó.'));
-  caja.append(el('p', {}, ...(l.x ? fraseCuenta(l.x, quietaDelTodo(l)) : ['Su guardián todavía no dijo cuánto vale la cuenta.'])));
+  if (!l.op.length) caja.append(el('p', {}, 'Programa: —'));
+  caja.append(el('p', {}, ...(l.x ? fraseCuenta(l.x, quietaDelTodo(l)) : ['Vale: —'])));
   return caja;
 }
 function tarjetaCamino(c, ext) {
@@ -931,9 +925,8 @@ function tarjetaCamino(c, ext) {
   if (!pasos.length && !opera.length && !cuenta) return null;
   if (pasos.length) {
     const hechos = pasos.filter((p) => p[2] === 'h').length, deTantos = pasos.length === 1 ? '1 paso' : pasos.length + ' pasos';
-    caja.append(el('p', {}, hechos === pasos.length ? (pasos.length === 1 ? 'El paso está hecho.' : `Los ${pasos.length} pasos están hechos.`) : `Van ${hechos} de ${deTantos}.`));
+    caja.append(el('p', {}, `Pasos: ${hechos} de ${pasos.length}`));
   }
-  if (typeof c.nota === 'string' && c.nota) caja.append(el('p', {}, c.nota));   // cómo está hoy, con palabras de las rondas
   for (const o of opera) caja.append(el('p', {}, el('b', {}, String(o.m ?? '') + ' · '), fraseOpera(o)));
   if (cuenta) caja.append(el('p', {}, ...fraseCuenta(cuenta, quietaDelTodo({ x: cuenta, op: opera }))));
   if (!pasos.length) return caja;
@@ -952,24 +945,18 @@ function tarjetaCamino(c, ext) {
 const distancia = (cc) => (cc / 100).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + '\u00a0%';
 function tarjetaPapel(p) {
   const caja = el('div', { class: 'tarjeta nov' }), lugares = textos(p.lugares);
-  caja.append(el('p', {}, 'El motor prueba ', el('b', {}, `${p.n} ${p.n === 1 ? 'combinación' : 'combinaciones'}`), ' de lugar, mercado y distancia al precio' + (lugares.length ? ', en ' + conY(lugares) : '') + (p.desde > 0 ? `, desde ${cuandoEs(p.desde)}` : '') + '. ', el('b', {}, 'Es en papel: no hay plata puesta.')));
-  if (!p.corre) caja.append(el('p', {}, '✖ La prueba no está corriendo ahora' + (p.visto > 0 ? ` (último dato: ${cuandoEs(p.visto)})` : '') + '.'));
-  // 27/11 (mesa crítica): la prueba ENTERA, nunca las tres mejores. Cuántas ganan, cuántas pierden y todas juntas; y el
-  // número de papel lleva siempre las palabras «en papel» y va sin el verde ni el rojo de la plata.
+  // 11/12 12:40: títulos y números
+  caja.append(el('p', {}, el('b', {}, `${p.n} ${p.n === 1 ? 'combinación' : 'combinaciones'}`), ' · en papel' + (lugares.length ? ' · ' + lugares.join(', ') : '') + (p.desde > 0 ? ' · desde ' + cuandoCorto(p.desde) : '')));
+  if (!p.corre) caja.append(el('p', {}, '✖ no corre' + (p.visto > 0 ? ' · ' + cuandoCorto(p.visto) : '')));
   if (typeof p.gana === 'number' && typeof p.pierde === 'number') {
-    const cero = Math.max(0, p.n - p.gana - p.pierde), una = (k, s, pl) => `${k} ${k === 1 ? s : pl}`;
-    caja.append(el('p', {}, el('b', {}, `${una(p.gana, 'gana', 'ganan')} y ${una(p.pierde, 'pierde', 'pierden')}`), cero ? `; ${una(cero, 'está', 'están')} en cero` : '', '. ', ...(typeof p.suma === 'number' ? ['Todas juntas: ', el('b', {}, usd(p.suma)), ' en papel.'] : [])));
+    const cero = Math.max(0, p.n - p.gana - p.pierde);
+    caja.append(el('p', {}, el('b', {}, `Ganan ${p.gana} · pierden ${p.pierde}`), cero ? ` · en cero ${cero}` : '', ...(typeof p.suma === 'number' ? [' · suma ', el('b', {}, usd(p.suma))] : [])));
   }
-  // Debajo, en gris y de a un renglón: con cuánto prueba cada una; que con pocas horas no dice nada; cuándo se elige y se juzga.
   const notas = [];
-  if (p.usd > 0) notas.push(`Cada una, con órdenes de ${p.usd} USD en papel.`);
-  if (p.desde > 0 && Date.now() - p.desde < 12 * 3600e3) notas.push('Lleva pocas horas: estos números todavía no dicen nada.');
-  // Las dos fechas de la prueba: cuándo se eligen las mejores y cuándo se la juzga. Las que ya pasaron no se dicen.
-  const fechas = [];
-  if (p.elige > Date.now() && p.desde > 0) fechas.push(`A las ${Math.round((p.elige - p.desde) / 3600e3)} horas se eligen las mejores: ${cuandoEs(p.elige)}.`);
-  if (p.juzga > Date.now()) fechas.push(`La prueba se juzga ${cuandoEs(p.juzga)}.`);
-  if (fechas.length) notas.push(fechas.join(' '));
-  for (const t of notas) caja.append(el('p', { class: 'gris' }, t));
+  if (p.usd > 0) notas.push(`${p.usd} USD c/u`);
+  if (p.elige > Date.now() && p.desde > 0) notas.push('elige ' + cuandoCorto(p.elige));
+  if (p.juzga > Date.now()) notas.push('juzga ' + cuandoCorto(p.juzga));
+  if (notas.length) caja.append(el('p', { class: 'gris' }, notas.join(' · ')));
   return caja;
 }
 // Lo que se fue mirando: plegado. Un segundo toque seguido no lo vuelve a cerrar (regla de diseño 4).
@@ -977,7 +964,7 @@ function tarjetaPapel(p) {
 // (antes eran dos: «Ver más detalle» y después «Ver las N formas»).
 // 27/11 (mesa crítica): «en prueba con plata» es el lugar que está operando su prueba; va primero y en violeta (no es el
 // color de actuar ni el de ganar o perder). El signo y la palabra van siempre: el color nunca va solo.
-const VEREDICTO = { p: '● en prueba con plata', v: '✔ vale la pena', e: '… en espera', d: '✖ descartado' };
+const VEREDICTO = { p: '● con plata', v: '✔ sí', e: '… espera', d: '✖ no' };
 function tarjetaMirado(n) {
   const m = n.mirado.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && x[0] && ['p', 'v', 'e', 'd'].includes(x[1]));
   if (!m.length) return null;
@@ -987,11 +974,11 @@ function tarjetaMirado(n) {
   if (dichos) for (const k of Object.keys(cuantos)) cuantos[k] = dichos[k] > 0 ? Math.floor(dichos[k]) : 0;
   if (!dichos || cuantos.p + cuantos.v + cuantos.e + cuantos.d < m.length) { for (const k of Object.keys(cuantos)) cuantos[k] = 0; for (const x of m) cuantos[x[1]]++; }
   const total = cuantos.p + cuantos.v + cuantos.e + cuantos.d, faltan = total - m.length;
-  const partes = [cuantos.p ? `${cuantos.p} en prueba con plata` : '', cuantos.v ? `${cuantos.v} ${cuantos.v === 1 ? 'vale' : 'valen'} la pena` : '', cuantos.e ? `${cuantos.e} en espera` : '', cuantos.d ? `${cuantos.d} ${cuantos.d === 1 ? 'descartada' : 'descartadas'}` : ''].filter(Boolean);
-  const caja = el('div', { class: 'tarjeta nov' }, el('p', {}, `${total === 1 ? '1 forma de ganar plata, mirada' : total + ' formas de ganar plata, miradas'}: ${conY(partes)}.`));
+  const partes = [cuantos.p ? `${cuantos.p} con plata` : '', cuantos.v ? `${cuantos.v} sí` : '', cuantos.e ? `${cuantos.e} en espera` : '', cuantos.d ? `${cuantos.d} descartadas` : ''].filter(Boolean);   // 11/12 12:40: números
+  const caja = el('div', { class: 'tarjeta nov' }, el('p', {}, `${total} · ${partes.join(' · ')}`));
   const lista = el('ul', { class: 'mirado' });
-  for (const x of m) lista.append(el('li', {}, el('span', { class: 'nom' }, x[0]), ' ', el('span', { class: 'ver ' + x[1] }, VEREDICTO[x[1]]), ...(typeof x[2] === 'string' && x[2] ? [el('span', { class: 'por' }, x[2])] : [])));
-  if (faltan > 0) lista.append(el('li', { class: 'gris' }, faltan === 1 ? 'Hay 1 más que no entró acá: es la última de la lista.' : `Hay ${faltan} más que no entraron acá: son las últimas de la lista.`));
+  for (const x of m) lista.append(el('li', {}, el('span', { class: 'nom' }, x[0]), ' ', el('span', { class: 'ver ' + x[1] }, VEREDICTO[x[1]]), ));
+  if (faltan > 0) lista.append(el('li', { class: 'gris' }, `+${faltan}`));
   caja.append(lista);
   caja.dataset.resumen = total === 1 ? '1 forma' : total + ' formas';   // para el renglón del desplegable
   return caja;
@@ -1158,7 +1145,7 @@ function cuentas() {
     if (!l.x) continue;
     // (sin la caja) lo que lleva cada lugar cuenta como «de hoy» sólo si su base se tomó hoy; si es de otro día, se dice y no se suma
     const lleva = typeof l.x.lleva === 'number' ? l.x.lleva : null, deHoy = lleva != null && l.x.desde > 0 && diaDe(l.x.desde) === diaDe(Date.now());
-    if (lleva != null) { totalViejo += lleva; if (deHoy) hoyViejo += lleva; else sinContar.push(`Sin contar ${l.n}: su cuenta se mide desde ${l.x.desde > 0 ? cuandoEs(l.x.desde) : 'otro día'}.`); }
+    if (lleva != null) { totalViejo += lleva; if (deHoy) hoyViejo += lleva; else sinContar.push(`Sin contar: ${l.n}`); }
     // El tope de cada lugar (el de su programa) se dice sólo cuando está en juego: órdenes, posición o el programa operando.
     const enJuego = l.x.ordenes > 0 || !!l.x.pos || l.op.some((o) => o.corre && !o.quieto && o.usd > 0);
     if (enJuego && l.x.tope > 0) topes.push([l.x.tope, l.n]);
@@ -1167,16 +1154,16 @@ function cuentas() {
   if (caja) {
     hay = plataHL.vale + caja.resto; total = hay - caja.entro;
     const bt = caja.bt > 0 ? caja.bt * 1000 : 0;
-    if (typeof caja.base === 'number' && bt > 0 && bt < dia0 && bt >= dia0 - 86400e3) { hoy = total - caja.base; baseT = bt; if (dia0 - bt > 90 * 60000) avisos.push(`«Hoy» se mide desde ${cuandoEs(bt)}: falta el dato de las 00:00.`); }
-    else avisos.push('Sin el dato de las 00:00: no se puede decir cuánto va hoy.');
-    if (!N.fresco && N.recibido) avisos.push(`Lo de los otros lugares es de ${cuandoEs(N.recibido)}: ${C.pc === 'callada' ? NADIE : 'le estoy preguntando ' + aQuien(C.nube)}.`.replace('de el ', 'del '));
-    const sin = textos(caja.sin); if (sin.length) avisos.push(`Sin dato de ${conY(sin)}: no ${sin.length === 1 ? 'está sumado' : 'están sumados'}.`);
+    if (typeof caja.base === 'number' && bt > 0 && bt < dia0 && bt >= dia0 - 86400e3) { hoy = total - caja.base; baseT = bt; if (dia0 - bt > 90 * 60000) avisos.push(`Hoy: desde ${cuandoEs(bt)}`); }   // 11/12 12:40: avisos en corto (títulos y números)
+    else avisos.push('Hoy: sin dato de las 00:00');
+    if (!N.fresco && N.recibido) avisos.push(`Otros lugares: dato de ${cuandoEs(N.recibido)}`);
+    const sin = textos(caja.sin); if (sin.length) avisos.push(`Sin sumar: ${conY(sin)}`);
   } else {
     hoy = hoyViejo; total = totalViejo;
-    avisos.push(n ? `${mayus(quien(N.nube))} no mandó el total de todo el motor: esto cuenta Hyperliquid y lo que lleva cada lugar desde su base.` : `Por ahora cuenta sólo Hyperliquid: lo de los otros lugares lo manda ${quienManda()}.`);
-    if (!plataHL.completo) avisos.push('Faltan operaciones viejas: la bolsa no las dio todas.');
+    avisos.push(n ? 'Sin el total de todo el motor' : 'Sólo Hyperliquid');
+    if (!plataHL.completo) avisos.push('Faltan operaciones viejas');
   }
-  if (plataHL.sinPrecio.length) avisos.push(`Sin el precio de ${conY(plataHL.sinPrecio)}: no ${plataHL.sinPrecio.length === 1 ? 'está sumado' : 'están sumados'}.`);
+  if (plataHL.sinPrecio.length) avisos.push(`Sin precio: ${conY(plataHL.sinPrecio)}`);
   // 02/12 · «HOY» Y «EN TOTAL», A PRUEBA DE DEPÓSITOS (ella, 14:02: depositó 33,27 traídos de Bitso a PopDEX y la página mostró
   // «Hoy +74,38 · En total +52,99»; lo real era +7,9 y −13,5. Por caja se cuenta mal mientras la entrada no está en la lista de
   // la plata, o mientras una billetera se lee vieja con plata que ya llegó a otro lado: contada dos veces). Con el dato del freno
@@ -1199,15 +1186,15 @@ function cuentas() {
     const hoyCaja = porCaja != null ? hoy : null, difHoy = hoyCaja != null ? hoyCaja - fz.dia : 0;
     deCaja = porCaja != null && (!fz.fresco || (Math.abs(enViaje) <= DESVIO_CAJA && Math.abs(difHoy) <= DESVIO_CAJA));
     if (deCaja) {
-      if (hoyCaja == null) { hoy = fz.dia; avisos.splice(0, avisos.length, ...avisos.filter((t) => !/00:00/.test(t)), 'Hoy: lo que cerraron los programas (falta el dato de las 00:00).'); }
-      else if (fz.fresco && Math.abs(difHoy) >= ABIERTO_MIN) { abierto = difHoy; avisos.push(`De eso, ${usd(abierto)} está en operaciones abiertas y puede cambiar hasta que cierren.`); }
+      if (hoyCaja == null) { hoy = fz.dia; avisos.splice(0, avisos.length, ...avisos.filter((t) => !/00:00/.test(t)), 'Hoy: sólo lo cerrado'); }
+      else if (fz.fresco && Math.abs(difHoy) >= ABIERTO_MIN) { abierto = difHoy; avisos.push(`Abierto: ${usd(abierto)}`); }
     } else {
       hoy = fz.dia; total = fz.total;
       avisos.length = 0;   // lo de la base de las 00:00, los lugares sin dato y los precios cambian la caja, no estos números
-      if (!N.fresco && N.recibido) avisos.push(`Lo de los otros lugares es de ${cuandoEs(N.recibido)}: ${C.pc === 'callada' ? NADIE : 'le estoy preguntando ' + aQuien(C.nube)}.`.replace('de el ', 'del '));
-      else if (!fz.fresco) avisos.push(`Dato de ${cuandoEs(fz.t)}: actualizando…`);
+      if (!N.fresco && N.recibido) avisos.push(`Otros lugares: dato de ${cuandoEs(N.recibido)}`);
+      else if (!fz.fresco) avisos.push(`Dato de ${cuandoEs(fz.t)}`);
       const d = Math.abs(enViaje) > DESVIO_CAJA ? enViaje : difHoy;
-      if (porCaja != null) avisos.push(`ℹ Las cuentas tienen ${dos(Math.abs(d))} USD de ${d > 0 ? 'más (plata sin anotar o en viaje): no es ganancia' : 'menos (plata en viaje o sin anotar): no es pérdida'}. Arriba va lo que ganaron los programas.`);
+      if (porCaja != null) avisos.push(`${d > 0 ? 'Sin anotar / en viaje' : 'En viaje / sin anotar'}: ${d > 0 ? '+' : '−'}${dos(Math.abs(d))} USD`);
     }
   }
   // «Quedan»: lo que falta para el tope total, todos los lugares sumados (con el freno, el suyo: con ese número frena). El tope de
@@ -1229,12 +1216,12 @@ function bloquePlata() {
     const metaTxt = k.hoy >= OBJETIVO_DIA ? `Meta +${OBJETIVO_DIA} ✔` : k.hoy >= 0 ? `Meta +${OBJETIVO_DIA} USD` : `Tope −${TOPE_DIA} USD`;
     progHoy = el('div', { class: 'progreso-wrap' },
       el('div', { class: 'progreso-pista', 'aria-hidden': 'true' }, el('div', { class: 'progreso-lleno ' + cls, style: `width:${pct}%` })),
-      el('div', { class: 'progreso-pie' }, el('span', {}, metaTxt), el('span', { class: 'ver-dia' }, abiertoHoy ? 'Cerrar ▴' : 'Ver el día ▾')));
+      el('div', { class: 'progreso-pie' }, el('span', {}, metaTxt), el('span', { class: 'ver-dia' }, abiertoHoy ? '▴' : '▾')));
   }
   const filaHoy = el('button', { class: 'fila hoy', type: 'button', 'aria-expanded': String(abiertoHoy), 'data-p': 'hoy' },
     el('span', { class: 'rot' }, 'Hoy'),
     k.hoy == null ? el('span', { class: 'val' }, '—') : el('span', { class: 'val ' + clase(k.hoy) }, ...monto(k.hoy)),
-    ...(progHoy ? [progHoy] : [el('span', { class: 'ver' }, abiertoHoy ? 'Cerrar ▴' : 'Ver el día ▾')]));
+    ...(progHoy ? [progHoy] : [el('span', { class: 'ver' }, abiertoHoy ? '▴' : '▾')]));
   filaHoy.addEventListener('click', tocarHoy);
   let panel = null; if (abiertoHoy) { try { panel = panelDia(k); } catch { panel = el('div', { class: 'diahoy' }, el('p', { class: 'chica' }, 'No pude armar cómo fue el día.')); } }
   const bordeCard = k.hoy == null ? 'plata-cero' : k.hoy > 0.005 ? 'plata-gana' : k.hoy < -0.005 ? 'plata-pierde' : 'plata-cero';
@@ -1259,7 +1246,7 @@ function listaMeses(ms) {
   const lista = el('ul', { class: 'ops pormes' });
   for (const [aamm, gano, plataCierre, entro] of [...ms.filas].reverse())
     lista.append(el('li', {},
-      el('span', { class: 'que' }, `${mayus(MES_NOMBRE[(aamm % 100) - 1])} ${2000 + Math.floor(aamm / 100)}`, el('span', { class: 'gris' }, `Plata al cierre ${dos(plataCierre)} · entró ${dos(entro)}`)),
+      el('span', { class: 'que' }, `${mayus(MES_NOMBRE[(aamm % 100) - 1])} ${2000 + Math.floor(aamm / 100)}`, el('span', { class: 'gris' }, `Cierre ${dos(plataCierre)} · entró ${dos(entro)}`)),
       el('span', { class: 'res ' + clase(gano) }, usd(gano))));
   return lista;
 }
@@ -1270,7 +1257,7 @@ function bloqueTotalYPlata() {
   const ms = mesesDe(k.caja), delMes = ms ? k.total - ms.base : null, entroMes = ms ? k.caja.entro - ms.entroBase : null;
   const cajaMes = ms ? el('div', { class: 'kpi-box' },
     el('div', { class: 'kpi-inline' }, `${mayus(MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1])}: `, el('b', { class: 'kpi-val-i ' + clase(delMes) }, usd(delMes))),
-    el('span', { class: 'kpi-sub' }, Math.abs(entroMes) >= 0.005 ? `Este mes entró ${dos(entroMes)}` : 'Este mes no entró plata')) : null;
+    ...(Math.abs(entroMes) >= 0.005 ? [el('span', { class: 'kpi-sub' }, `Entró ${dos(entroMes)}`)] : [])) : null;
   const cajaTotal = el('div', { class: 'kpi-box' + (ms ? ' kpi-gran' : '') },
     el('div', { class: 'kpi-inline' }, ms ? 'Gran total: ' : 'En total: ', el('b', { class: 'kpi-val-i ' + clase(k.total) }, usd(k.total))),
     el('div', { class: 'progreso-wrap' },
@@ -1339,12 +1326,12 @@ function datosEscalaObjetivos() {
 function bloqueEscalaObjetivos() {
   const { etapas, actual, pctTotal } = datosEscalaObjetivos();
   const card = el('section', { class: 'tarjeta cofre-card', 'aria-label': 'Escala de objetivos · Cofre de oro' });
-  const resumenReal = actual.promReal != null ? `promedio real ${usd(actual.promReal)}/día` : 'midiendo el arranque de hoy';
+  const resumenReal = actual.promReal != null ? `${usd(actual.promReal)}/día` : '—';
   card.append(
     el('div', { class: 'cofre-head' },
-      el('h2', { class: 'cofre-tit' }, 'Cofre de oro · Escala de objetivos'),
-      el('span', { class: 'cofre-pill' }, `Total ${pctTotal} %`)),
-    el('p', { class: 'cofre-sub' }, `${actual.parte} (${actual.titulo} · ${actual.fecha}): ${resumenReal} vs meta +${actual.metaDia} USD/día`));
+      el('h2', { class: 'cofre-tit' }, 'Objetivos'),
+      el('span', { class: 'cofre-pill' }, `${pctTotal} %`)),
+    el('p', { class: 'cofre-sub' }, `Etapa ${actual.num}: ${resumenReal} · meta +${actual.metaDia}`));   // 11/12 12:40: títulos y números
 
   const svg = sv('svg', { class: 'cofre-svg', viewBox: '0 0 340 212', width: 340, height: 212, role: 'img' });
   const defs = sv('defs');
@@ -1481,16 +1468,16 @@ function bloqueEscalaObjetivos() {
   const lista = el('ul', { class: 'ops cofre-lista' });
   for (const e of etapas) {
     const esRojo = e.promReal != null && e.promReal < -0.005;
-    const subDer = e.estado === 'hecha' ? (e.pct >= 100 ? 'cumplida ✔' : 'faltó meta') : `${e.dias}d`;
+    const subDer = e.estado === 'hecha' ? (e.pct >= 100 ? '✔' : '✘') : `${e.dias} d`;
     const der = e.promReal != null
       ? el('div', { class: 'der' },
           el('span', { class: 'res ' + clase(e.promReal) }, `${e.pct} %`),
           el('span', { class: 'gris' }, `${usd(e.promReal)}/d · ${subDer}`))
       : el('div', { class: 'der' },
           el('span', { class: 'res abrio' }, `${e.pct} %`),
-          el('span', { class: 'gris' }, 'Próxima'));
+          el('span', { class: 'gris' }, '—'));
     lista.append(el('li', e.estado === 'actual' ? { class: 'actual' } : {},
-      el('span', { class: 'que' }, `${e.num}. ${e.parte} · ${e.fecha}`, el('span', { class: 'gris' }, `${e.titulo} · ${e.detalle}`)),
+      el('span', { class: 'que' }, `Etapa ${e.num} · ${e.fecha}`, el('span', { class: 'gris' }, `meta +${e.metaDia}/día`)),
       der,
       el('div', { class: 'cofre-bar-pista' + (esRojo ? ' pierde' : ''), 'aria-hidden': 'true' },
         el('div', { class: 'cofre-bar-lleno' + (e.pct >= 100 ? ' gana' : ''), style: `width:${e.pct}%` }))));
@@ -1527,14 +1514,8 @@ function bloqueArbitrajeSoga() {
       el('h2', { class: 'arb-tit' }, activo ? `Arbitraje · ${arb.p}` : 'Arbitraje de tasas'),
       el('span', { class: 'arb-pill ' + pillCls }, pillTxt)));
 
-  if (activo) {
-    const tasaTxt = arb.t8 != null ? `Cobra ${usd(arb.t8)} cada 8 h${arb.est ? ' (estimado)' : ''}` : 'Par real abierto';
-    card.append(el('p', { class: 'arb-sub' }, `${tasaTxt}${arb.o ? ` · ${arb.o} USD por lado` : ''} · en tiempo real junto con Hoy`));
-  } else if (!hayDato) {
-    card.append(el('p', { class: 'arb-sub' }, N.dato ? `${mayus(quien(N.nube))} todavía no manda el estado del par: no se sabe si hay uno abierto` : 'Esperando el estado del par…'));
-  } else {
-    card.append(el('p', { class: 'arb-sub' }, 'Todavía sin par real · se junta en el centro y suma a la vez en Hoy'));
-  }
+  // 11/12 12:40, ella: «menos texto en todo el motor en el celu, titulos y numeros»: sólo números (antes, frases).
+  if (activo && (arb.t8 != null || arb.o)) card.append(el('p', { class: 'arb-sub' }, [arb.t8 != null ? `${usd(arb.t8)} / 8 h` : '', arb.o ? `${arb.o} USD por lado` : ''].filter(Boolean).join(' · ')));
 
   const abiertaArb = abiertos.has('arbdet');
   const escena = el('div', { class: 'arb-escena' + (activo ? ' vivo' : '') });
@@ -1638,27 +1619,22 @@ function bloqueArbitrajeSoga() {
       el('span', {}, el('b', {}, 'Compra '), arb.a || 'Bolsa A'),
       el('span', {}, el('b', {}, 'Vende '), arb.b || 'Bolsa B')));
     if (descalzado) {
-      card.append(el('p', { class: 'arb-pie' }, `${dPct < 0 ? '← ' : ''}Descalce ${Math.abs(dPct).toFixed(0)} %${dPct > 0 ? ' →' : ''} · el motor empareja o corta`));
+      card.append(el('p', { class: 'arb-pie' }, `${dPct < 0 ? '← ' : ''}Descalce ${Math.abs(dPct).toFixed(0)} %${dPct > 0 ? ' →' : ''}`));
     }
-  } else {
-    card.append(el('div', { class: 'arb-lados' },
-      el('span', {}, 'Compra en bolsa 1'),
-      el('span', {}, 'Vende en bolsa 2')));
   }
-  card.append(el('p', { class: 'arb-toca' }, abiertaArb ? 'Cerrar el detalle ▴' : 'Tocá el dibujo para ver el detalle ▾'));
+  card.append(el('p', { class: 'arb-toca' }, abiertaArb ? '▴' : '▾'));
 
   if (abiertaArb) {
     const filaD = (q, r) => el('li', {}, el('span', { class: 'que' }, q), el('span', { class: 'res' }, r));
     const filas = activo ? [
-      filaD('Tamaño por lado', `${arb.o || 300} USD`),
-      ...(arb.t8 != null ? [filaD(`Tasa cada 8 h${arb.est ? ' (estimada)' : ''}`, usd(arb.t8))] : []),
-      filaD('Equilibrio', descalzado ? `Descalzado ${Math.abs(dPct).toFixed(1)} %` : 'Parejo ✓ (0 % descalce)'),
-      filaD('Corte automático', 'Si pierde 3 USD o cae la tasa'),
-      ...(arb.ts ? [filaD('Última lectura', cuandoEs(arb.ts * 1000))] : []),
+      filaD('Por lado', `${arb.o || 300} USD`),
+      ...(arb.t8 != null ? [filaD('Tasa 8 h', usd(arb.t8))] : []),
+      filaD('Descalce', `${Math.abs(dPct).toFixed(1)} %`),
+      filaD('Corte', '−3 USD'),
+      ...(arb.ts ? [filaD('Leído', cuandoEs(arb.ts * 1000))] : []),
     ] : [
-      filaD('Estado', hayDato ? 'Sin par real abierto ahora' : 'Sin dato del par'),
-      filaD('Monto al abrir', '300 USD por cada lado'),
-      filaD('Corte automático', 'Máximo 3 USD de pérdida'),
+      filaD('Por lado', '300 USD'),
+      filaD('Corte', '−3 USD'),
     ];
     card.append(el('div', { class: 'arb-det' }, el('ul', { class: 'ops' }, ...filas)));
   }
@@ -1722,7 +1698,7 @@ function semanaAgenda(r = AGENDA.dato) {
 }
 function bloqueDiaAgenda(xs) {
   const caja = el('div', { class: 'tarjeta nov' });
-  if (!xs.length) { caja.append(el('p', { class: 'chica' }, 'Nada agendado ese día.')); return caja; }
+  if (!xs.length) { caja.append(el('p', { class: 'chica' }, '—')); return caja; }
   const lista = el('ul', { class: 'agenda' });
   for (const x of xs) {
     const fin = Number.isFinite(x[2]) && x[2] > x[0] ? x[2] : null;
@@ -1737,17 +1713,17 @@ function pintarAgenda() {
   const out = [el('h2', { class: 'agenda-hoy' }, 'Hoy, ' + dia), bloqueAgenda(), el('h2', { class: 'agenda-hoy' }, '📰 Tendencias de hoy'), bloqueTendencias()];
   for (const [d, xs] of semanaAgenda()) {
     const n = xs.length;
-    out.push(...pliegue('agenda:' + d, diaAgenda(d), 'el ' + diaAgenda(d), () => [bloqueDiaAgenda(xs)], { resumen: n ? (n === 1 ? '1 cosa agendada' : n + ' cosas agendadas') : 'Nada agendado' }));
+    out.push(...pliegue('agenda:' + d, diaAgenda(d), 'el ' + diaAgenda(d), () => [bloqueDiaAgenda(xs)], { resumen: String(n) }));   // 11/12 12:40: títulos y números
   }
   panelAgenda.replaceChildren(el('div', { class: 'pliegues agenda-semana' }, ...out));
 }
 function bloqueAgenda() {
   const h = agendaHoy(), caja = el('div', { class: 'tarjeta nov' });
   if (!h) {
-    caja.append(el('p', { class: 'chica' }, AGENDA.pidiendo ? 'Preguntándole al servidor…' : AGENDA.sinRespuesta ? 'El servidor no contestó. Se le vuelve a preguntar solo en unos minutos.' : 'Todavía no llegó. Se le pregunta solo al servidor.'));
+    caja.append(el('p', { class: 'chica' }, AGENDA.pidiendo ? '…' : AGENDA.sinRespuesta ? 'Sin respuesta' : '—'));
     return caja;
   }
-  if (!h.xs.length) caja.append(el('p', { class: 'chica' }, 'Hoy no hay nada agendado.'));
+  if (!h.xs.length) caja.append(el('p', { class: 'chica' }, '—'));
   else {
     const lista = el('ul', { class: 'agenda' });
     for (const x of h.xs) {
@@ -1758,8 +1734,8 @@ function bloqueAgenda() {
     }
     caja.append(lista);
   }
-  if (h.cada.length) caja.append(el('div', { class: 'agenda-cada' }, el('p', {}, 'Además, todo el día:'), ...h.cada.map((c) => el('p', {}, `Cada ${c[0]}: ${c[1]}`))));
-  if (AGENDA.recibido && AGENDA.sinRespuesta) caja.append(el('p', { class: 'chica gris' }, `Es la que llegó a las ${new Date(AGENDA.recibido).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })}; el servidor no contestó la última vez.`));
+  if (h.cada.length) caja.append(el('div', { class: 'agenda-cada' }, el('p', {}, 'Todo el día'), ...h.cada.map((c) => el('p', {}, `${c[0]} · ${c[1]}`))));
+  if (AGENDA.recibido && AGENDA.sinRespuesta) caja.append(el('p', { class: 'chica gris' }, `De las ${new Date(AGENDA.recibido).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })}`));
   return caja;
 }
 // ---------- TENDENCIAS DE HOY (11/12/2026, ella: «si» a leer X y Discord todos los días) ----------
@@ -1770,32 +1746,33 @@ const TIPO_TEND = { riesgo: '⚠ Riesgo', premio: 'Premios', cambio: 'Cambio', n
 function tendencias() { const r = AGENDA.dato; return r && Array.isArray(r.tn) ? r.tn.filter((x) => Array.isArray(x) && TIPO_TEND[x[0]] && typeof x[1] === 'string') : null; }
 function resumenTendencias() {
   const t = tendencias(); if (!t) return '';
-  if (t.some((x) => x[0] === 'riesgo')) return '⚠ hay un riesgo';
-  return t.length ? (t.length === 1 ? '1 novedad' : t.length + ' novedades') : 'nada nuevo';
+  if (t.some((x) => x[0] === 'riesgo')) return '⚠ riesgo';
+  return String(t.length);
 }
 function bloqueTendencias() {
   const t = tendencias(), caja = el('div', { class: 'tarjeta nov' });
-  if (!t) { caja.append(el('p', { class: 'chica' }, AGENDA.pidiendo ? 'Preguntándole al servidor…' : 'Todavía no hay. Se arman con los anuncios de Discord y lo que se lee en X.')); return caja; }
-  if (!t.length) caja.append(el('p', {}, 'Nada nuevo en los anuncios ni en X.'));
+  if (!t) { caja.append(el('p', { class: 'chica' }, AGENDA.pidiendo ? '…' : '—')); return caja; }
+  if (!t.length) caja.append(el('p', {}, '—'));
   else {
     const lista = el('ul', { class: 'agenda tend' });
     for (const [tipo, texto] of t) lista.append(el('li', {}, el('span', { class: 'h' }, TIPO_TEND[tipo]), el('span', { class: 'q' }, texto)));
     caja.append(lista);
   }
   const th = Number(AGENDA.dato.th);
-  if (th > 0) caja.append(el('p', { class: 'chica gris' }, `Armado a las ${new Date(th).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })}. Discord se lee cada hora; X, de madrugada.`));
+  if (th > 0) caja.append(el('p', { class: 'chica gris' }, `${new Date(th).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })}`));
   return caja;
 }
 function pintarHoyExtras() {
   const out = [];
   mirarAgenda();   // (11/12) trae también las tendencias
-  if (plataHL || grafAhora || (N.dato && N.dato.arb)) out.push(bloqueArbitrajeSoga());
-  if (plataHL || grafAhora) out.push(bloqueEscalaObjetivos());
-  if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
+  // 11/12 12:30, ella: «necesito que en vivo esté debajo de últimas operaciones»: «En vivo» va primero, pegado a las operaciones.
   if (vivoInfo.hay || mercadosEl.childElementCount > 0) {
     const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
     out.push(...pliegue('envivo', 'En vivo', 'lo que está en vivo', () => [mercadosEl], { label: lblVivo, resumen: vivoInfo.alerta }));
   }
+  if (plataHL || grafAhora || (N.dato && N.dato.arb)) out.push(bloqueArbitrajeSoga());
+  if (plataHL || grafAhora) out.push(bloqueEscalaObjetivos());
+  if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
   if (grafAhora) {
     const esTodo = !!(cajaDe(N.dato) && plataHL);
     const titGraf = 'Ganancia por día';
@@ -1818,15 +1795,15 @@ function listaPlata(k) {
   if (k.caja) {
     for (const o of Array.isArray(k.caja.o) ? k.caja.o : []) if (Array.isArray(o) && typeof o[0] === 'string' && o[0] && typeof o[1] === 'number') { lista.append(fila(o[0].slice(0, 24), plano(o[1]), o[2] > 0 ? datoDe(o[2] * 1000) : '')); dicho += o[1]; }
     const falta = k.caja.resto - dicho;   // lo que está en el total y no llegó lugar por lugar (no entró en el mensaje)
-    if (Math.abs(falta) >= 0.015) lista.append(fila('Otros lugares', usd(falta).replace(/^\+/, ''), 'no llegó el detalle'));
+    if (Math.abs(falta) >= 0.015) lista.append(fila('Otros lugares', usd(falta).replace(/^\+/, '')));
     // 02/12: con el freno de los topes, «Ganancia total» es la suya; la diferencia con «lo que hay menos lo que entró» va en su
     // renglón (plata que entró sin anotar o que viaja entre lugares, gas, lecturas de distinta hora): las cuentas cierran.
     // (08/12) con la caja arriba, «Ganancia total» es la de la caja; el renglón de «en viaje» queda sólo si arriba va el freno
-    if (k.fz && !k.deCaja && k.porCaja != null && Math.abs(k.enViaje) >= 0.005) lista.append(fila('Hay en total', plano(k.hay), '', '', true), fila('Entró de afuera', plano(k.caja.entro)), fila('Sin anotar o en viaje', usd(k.enViaje), 'no es ganancia'), fila('Ganancia total', usd(k.total), 'la que cuentan los programas', clase(k.total), true));
-    else lista.append(fila('Hay en total', plano(k.hay), '', '', true), fila('Entró de afuera', plano(k.caja.entro)), fila('Ganancia total', usd(k.total), 'lo que hay menos lo que entró', clase(k.total), true));
+    if (k.fz && !k.deCaja && k.porCaja != null && Math.abs(k.enViaje) >= 0.005) lista.append(fila('Hay en total', plano(k.hay), '', '', true), fila('Entró de afuera', plano(k.caja.entro)), fila('Sin anotar o en viaje', usd(k.enViaje)), fila('Ganancia total', usd(k.total), '', clase(k.total), true));
+    else lista.append(fila('Hay en total', plano(k.hay), '', '', true), fila('Entró de afuera', plano(k.caja.entro)), fila('Ganancia total', usd(k.total), '', clase(k.total), true));
   } else {
     for (const p of k.anotada) { lista.append(fila(p[0], plano(p[1]), typeof p[2] === 'string' ? p[2] : '')); dicho += p[1]; }
-    lista.append(fila('A la vista', plano(plataHL.vale + dicho), `falta lo que ${N.dato ? quien(N.nube) : quienManda()} todavía no mandó`, '', true));
+    lista.append(fila('A la vista', plano(plataHL.vale + dicho), 'parcial', '', true));
   }
   return lista;
 }
@@ -1999,57 +1976,59 @@ function panelDia(k) {
   const x = datosDelDia(k), caja = el('div', { class: 'diahoy' });
   // de dónde sale y de cuándo es (lo de los otros lugares lo manda la PC)
   const canal = !!leerCanal();
-  if (!x.d) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, !canal ? 'Lo de los otros lugares lo manda la PC, y esta página no tiene cómo preguntarle: acá va sólo Hyperliquid.' : DIA.pidiendo || !DIA.pedido ? `Le estoy preguntando ${aQuien(C.nube)} cómo fue el día en los otros lugares…` : `${C.pc === 'callada' ? 'Ni la PC ni el servidor contestaron' : mayus(quien(C.nube)) + ' no contestó'}: falta cómo fue el día en los otros lugares. Acá va sólo Hyperliquid.`));
-  else if (!DIA.fresco) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, `Lo de los otros lugares es de ${cuandoEs(DIA.recibido)}: ${DIA.pidiendo ? `le estoy preguntando de nuevo ${aQuien(C.nube)}…` : C.pc === 'callada' ? NADIE + '.' : quien(C.nube) + ' no contesta.'}`));
+  if (!x.d) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, !canal ? 'Sólo Hyperliquid' : DIA.pidiendo || !DIA.pedido ? 'Otros lugares: …' : 'Sólo Hyperliquid · sin respuesta'));   // 11/12 12:40: títulos y números
+  else if (!DIA.fresco) caja.append(el('p', { class: 'chica estadodia', role: 'status' }, `Otros lugares: dato de ${cuandoEs(DIA.recibido)}${DIA.pidiendo ? ' …' : ''}`));
   if (x.linea) {
     const movs = movimientos(x.linea, x.items), { svg, sinLugar } = dibujoDelDia(x.linea, movs, x.items, x.huecos, x.conHoy);
     caja.append(svg);
-    if (sinLugar.length) caja.append(el('p', { class: 'chica' }, 'También: ' + sinLugar.map((mv) => `${hhmm(x.linea[mv.j][0])} ${mv.d > 0 ? '▲' : '▼'} ${nombreDe(mv.quien, x.items)} ${firmado(mv.c)}`).join(' · ') + '.'));
+    if (sinLugar.length) caja.append(el('p', { class: 'chica' }, sinLugar.map((mv) => `${hhmm(x.linea[mv.j][0])} ${mv.d > 0 ? '▲' : '▼'} ${nombreDe(mv.quien, x.items)} ${firmado(mv.c)}`).join(' · ')));
     // (02/12) lo que no se dibuja, dicho: desde cuándo anota el freno, los ratos en que no anotó y hasta dónde llega la línea
     const sin = [];
-    if (x.desde >= 15) sin.push(`De 00:00 a ${hhmm(x.desde)} no hay línea: el freno de los topes empezó a anotar a las ${hhmm(x.desde)}.`);
-    for (const [a, b] of x.huecos) sin.push(`De ${hhmm(a)} a ${hhmm(b)} el freno de los topes no anotó: ese rato no se dibuja.`);
-    if (!x.conHoy) sin.push(`La línea llega hasta las ${hhmm(x.linea[x.linea.length - 1][0])}, lo último que anotó el freno de los topes.`);
-    if (k.deCaja && Math.abs(k.abierto) >= ABIERTO_MIN) sin.push(`La línea es lo confirmado; el «Hoy» de arriba suma además ${usd(k.abierto)} que todavía puede cambiar.`);
-    if (sin.length) caja.append(el('p', { class: 'chica' }, sin.join(' ')));
-  } else if (x.d) caja.append(el('p', { class: 'chica estadodia' }, !x.delFreno ? `${mayus(quien(x.d.nube === true))} no mandó la cuenta del freno de los topes, y sin ella no se dibuja el día: por caja, la plata que entra o viaja entre lugares parecería ganancia.` : 'Todavía no hay puntos del día para dibujar.'));
+    if (x.desde >= 15) sin.push(`Sin línea 00:00–${hhmm(x.desde)}`);
+    for (const [a, b] of x.huecos) sin.push(`Sin línea ${hhmm(a)}–${hhmm(b)}`);
+    if (!x.conHoy) sin.push(`Hasta ${hhmm(x.linea[x.linea.length - 1][0])}`);
+    if (k.deCaja && Math.abs(k.abierto) >= ABIERTO_MIN) sin.push(`Abierto: ${usd(k.abierto)}`);
+    if (sin.length) caja.append(el('p', { class: 'chica' }, sin.join(' · ')));
+  } else if (x.d) caja.append(el('p', { class: 'chica estadodia' }, !x.delFreno ? 'Sin la cuenta del freno' : '—'));
   // cada mercado, de mayor ganancia a mayor pérdida, y lo demás
   const fin = (it) => it.V[it.V.length - 1], veces = (n) => (n === 1 ? '1 operación' : `${n.toLocaleString('es-AR')} operaciones`);
   const fila = (que, gris, cuanto, cls = '', extra = '') => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que, ...(gris ? [el('span', { class: 'gris' }, gris)] : [])), el('span', { class: 'res ' + cls }, cuanto));
   const lista = el('ul', { class: 'ops' });
   for (const it of [...x.items].sort((a, b) => fin(b) - fin(a))) lista.append(fila(it.m === 'otros' ? 'Otros mercados' : it.m, `${it.lugar}${it.n ? ' · ' + veces(it.n) : ''}`, usd(fin(it)), clase(fin(it))));
-  if (!x.items.length) lista.append(fila(x.d ? 'Hoy no hubo operaciones' : 'Hoy no hubo operaciones en Hyperliquid', '', ''));
-  if (x.demas != null && Math.abs(x.demas) >= 0.005) lista.append(fila('Lo demás', 'no sale de ninguna operación', usd(x.demas), clase(x.demas), 'demas'));
-  if (x.demas != null) lista.append(fila('Hoy, todo junto', '', usd(k.hoy), clase(k.hoy), 'suma'));
-  caja.append(el('div', { class: 'rot' }, 'Cada mercado, hoy'), lista);
+  if (!x.items.length) lista.append(fila(x.d ? '0 operaciones' : 'Hyperliquid: 0 operaciones', '', ''));
+  if (x.demas != null && Math.abs(x.demas) >= 0.005) lista.append(fila('Lo demás', '', usd(x.demas), clase(x.demas), 'demas'));
+  if (x.demas != null) lista.append(fila('Total hoy', '', usd(k.hoy), clase(k.hoy), 'suma'));
+  caja.append(el('div', { class: 'rot' }, 'Por mercado'), lista);
   // qué es «lo demás», y lo que no se pudo leer
   if (x.d) {
     const notas = [];
-    if (x.demas != null && Math.abs(x.demas) >= 0.005) notas.push('«Lo demás» es lo que cambió sin una operación que se pueda leer: mover la plata entre lugares, cierres al reiniciar un programa, las billeteras.');
     const deLugar = (li) => String(x.d.l[li] || '').slice(0, 20);
-    for (const [li, mn] of Array.isArray(x.d.i) ? x.d.i : []) if (mn >= 15) notas.push(`De ${deLugar(li)} se leen las operaciones desde las ${hhmm(mn)}.`);
-    for (const [li, a, b] of Array.isArray(x.d.h) ? x.d.h : []) notas.push(`De ${deLugar(li)} faltan las operaciones de ${hhmm(a)} a ${hhmm(b)}: lo que pasó ahí está en «lo demás».`);
-    if (notas.length) caja.append(el('p', { class: 'chica' }, notas.join(' ')));
+    for (const [li, mn] of Array.isArray(x.d.i) ? x.d.i : []) if (mn >= 15) notas.push(`${deLugar(li)}: desde ${hhmm(mn)}`);
+    for (const [li, a, b] of Array.isArray(x.d.h) ? x.d.h : []) notas.push(`${deLugar(li)}: falta ${hhmm(a)}–${hhmm(b)}`);
+    if (notas.length) caja.append(el('p', { class: 'chica' }, notas.join(' · ')));
   }
-  const cerrar = el('button', { class: 'otro', type: 'button' }, 'Cerrar cómo fue el día');
+  const cerrar = el('button', { class: 'otro', type: 'button' }, 'Cerrar ▴');
   cerrar.addEventListener('click', () => { if (abiertos.has('hoy')) tocarHoy(); });
   caja.append(cerrar);
   return caja;
 }
 // «Ver los topes y las comisiones»: lo que antes iba en letra chica debajo de cada número, en frases.
 function tarjetaNumeros(k) {
-  const ps = [`El objetivo es ganar ${OBJETIVO_DIA} USD por día, entre todos los lugares.`,
-    `Tope de hoy: −${redondo(k.maxHL)} en Hyperliquid${topesDichos(k.topes)}. Si lo toca, para solo.`,
-    `Tope total: −${TOPE_TOTAL}. Va ${usd(k.totalTope)}${k.fz && k.deCaja ? ' (lo que cuenta el freno)' : ''}: quedan ${dos(k.quedan)}.`,
-    `Comisiones de hoy: ${dos(k.fee)} USD` + (k.feePor.length > 1 ? ` (${k.feePor.map(([q, f]) => `${q} ${dos(f)}`).join(' · ')})` : '') + '.'];
-  if (plataHL.fee < -0.005) ps.push(`Hyperliquid te devolvió ${dos(-plataHL.fee)}.`);
-  if (k.fz && k.deCaja) ps.push(`Cómo se cuenta (08/12): «Hoy» y «En total» son lo que valen hoy todas las cuentas y billeteras (${dos(k.hay)}) menos lo que entró de afuera (${dos(k.caja.entro)}).` + (k.baseT ? ` «Hoy» es la diferencia con el total de ${cuandoEs(k.baseT)} (${usd(k.caja.base)}).` : '') + ` Los topes los cuenta el freno, sólo con lo confirmado: hoy ${usd(k.hoyTope)} y en total ${usd(k.totalTope)}. Si las cuentas se apartan del freno en más de ${DESVIO_CAJA} USD (plata sin anotar o en viaje), arriba va el freno.`);
-  else if (k.fz) ps.push(`Cómo se cuenta (02/12): «Hoy» y «En total» son lo que ganan o pierden los programas operando, en todos los lugares. Lo cuenta el freno de los topes, que no se mueve con plata que entra ni con plata que viaja entre lugares; con esos mismos números frena.` + (k.porCaja != null ? ` Por caja (lo que valen hoy todas las cuentas, ${dos(k.hay)}, menos lo que entró de afuera, ${dos(k.caja.entro)}) da ${usd(k.porCaja)}.` : ''));
-  else if (k.caja) ps.push(`Cómo se cuenta: lo que valen hoy todas las cuentas y billeteras (${dos(k.hay)}) menos lo que entró de afuera (${dos(k.caja.entro)}).` + (k.baseT ? ` «Hoy» es la diferencia con el total de ${cuandoEs(k.baseT)} (${usd(k.caja.base)}).` : ''));
-  { const ms = mesesDe(k.caja); if (ms) ps.push(`«${mayus(MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1])}» en «Total y plata» es el gran total menos el total con que cerró el mes pasado (${usd(ms.base)}).`); }   // 10/12: por mes
-  if (!k.caja) ps.push(...k.sinContar);   // con la caja no hace falta: el total ya cuenta lo que vale cada lugar, se mida desde cuando se mida
-  ps.push(`En Hyperliquid solo, lo de hoy da ${usd(plataHL.dia)} y desde el principio ${usd(plataHL.total)}: es lo que muestra el gráfico.` + (plataHL.completo ? '' : ' Faltan operaciones viejas: la bolsa no las dio todas.'));
-  return el('div', { class: 'tarjeta nov' }, ...ps.map((t) => el('p', {}, t)));
+  // 11/12 12:40, ella: «menos texto en todo el motor en el celu, titulos y numeros»: renglones con su número (antes, frases).
+  const fila = (q, r, cls = '') => el('li', {}, el('span', { class: 'que' }, q), el('span', { class: 'res ' + cls }, r));
+  const xs = [fila('Meta por día', '+' + OBJETIVO_DIA + ' USD'),
+    fila('Tope hoy', '−' + redondo(k.maxHL) + ' USD'),
+    ...k.topes.map(([t, n]) => fila('Tope ' + n, '−' + redondo(t) + ' USD')),
+    fila('Tope total', '−' + TOPE_TOTAL + ' USD'),
+    fila('Va', usd(k.totalTope), clase(k.totalTope)),
+    fila('Quedan', dos(k.quedan) + ' USD'),
+    fila('Comisiones hoy', dos(k.fee) + ' USD'),
+    ...(k.feePor.length > 1 ? k.feePor.map(([q, f]) => fila('· ' + q, dos(f))) : [])];
+  if (plataHL.fee < -0.005) xs.push(fila('Devolución Hyperliquid', dos(-plataHL.fee) + ' USD'));
+  if (k.caja) xs.push(fila('Hay', plano(k.hay)), fila('Entró de afuera', plano(k.caja.entro)));
+  if (k.fz) xs.push(fila('Freno: hoy', usd(k.hoyTope), clase(k.hoyTope)), fila('Freno: total', usd(k.totalTope), clase(k.totalTope)));
+  xs.push(fila('Hyperliquid hoy', usd(plataHL.dia), clase(plataHL.dia)), fila('Hyperliquid total', usd(plataHL.total), clase(plataHL.total)));
+  return el('div', { class: 'tarjeta nov' }, el('ul', { class: 'ops' }, ...xs));
 }
 
 // ---------- QUÉ HACE CADA MERCADO (28/11/2026): un renglón corto por mercado ----------
@@ -2082,8 +2061,8 @@ function estadoBadgeCls(que) {
   return 'est-ok';
 }
 // Por qué terminó solo un programa de otro lugar (lo último que dijo antes de terminar). Si lo frenó su guardián, se dice eso.
-const QUIETO_CORTO = { frenado: 'frenado', 'tope-total': 'paró: tocó su tope total', 'tope-dia': 'paró por hoy: tocó su tope', pausa: 'en pausa por el freno', 'sin-tamano': 'en pausa', vueltas: 'hizo todas sus vueltas: termina', ciego: 'quieto: no puede leer la cuenta', quieto: 'quieto' };
-const PORQUE_FIN = { frenado: 'frenado', 'tope-total': 'tocó su tope total', 'tope-dia': 'tocó su tope del día', 'sin-tamano': 'estaba en pausa', pausa: 'estaba en pausa por el freno', vueltas: 'hizo todas sus vueltas', ciego: 'no podía leer la cuenta' };
+const QUIETO_CORTO = { frenado: 'frenado', 'tope-total': 'tope total', 'tope-dia': 'tope del día', pausa: 'en pausa (freno)', 'sin-tamano': 'en pausa', vueltas: 'vueltas hechas', ciego: 'sin lectura', quieto: 'quieto' };   // 11/12 12:40: en corto
+const PORQUE_FIN = { frenado: 'frenado', 'tope-total': 'tope total', 'tope-dia': 'tope del día', 'sin-tamano': 'en pausa', pausa: 'en pausa (freno)', vueltas: 'vueltas hechas', ciego: 'sin lectura' };
 // 01/12: las operaciones de HOY en Hyperliquid, por mercado (las arma pintar() con lo recién leído): { n, g, ult }
 let opsHoyHL = new Map();
 function pintarMercados() {
@@ -2101,14 +2080,14 @@ function pintarMercados() {
       if (x.pos) que = `Abierta · ${usd(+x.pos.unrealizedPnl)}` + (sale ? ' · saliendo' : '');
       else if (sale) que = 'Saliendo';
       else if (ent.length) que = 'Activa';
-      else { activo = false; que = p && !p.usd ? 'en pausa' : p && p.espera === 'papel' ? 'en pausa: su papel pierde' : 'sin órdenes por ahora'; }
+      else { activo = false; que = p && (!p.usd || p.espera === 'papel') ? 'en pausa' : 'sin órdenes'; }
       if (p && p.parar) que += ' · frenado';
       if (p && p.vence && (activo ? p.usd : !p.usd)) cuando = hastaCorto(p.vence);
       // 01/12: debajo, sus números: de cuánto son las órdenes, cuántas operaciones lleva hoy y la hora de la última, cuánto va hoy
       const h = opsHoyHL.get(m), mas = [], deCuanto = p && p.usd ? p.usd : ent.length ? Math.round(Math.max(...ent.map((o) => +o.limitPx * +o.sz))) : 0;
-      if (deCuanto) mas.push(`órdenes de ${cifra(deCuanto)} USD`);
-      mas.push(h ? `${h.n === 1 ? '1 operación' : h.n + ' operaciones'} hoy, la última ${hora(h.ult)}` : 'sin operaciones hoy');
-      if (h) mas.push(`hoy ${usd(h.g)}`);
+      if (deCuanto) mas.push(`${cifra(deCuanto)} USD c/u`);   // 11/12 12:40: números
+      mas.push(h ? `${h.n} op. · ${hora(h.ult)}` : '0 op.');
+      if (h) mas.push(usd(h.g));
       filas.push({ m, lugar: 'Hyperliquid', mercado: m, que, cuando, activo, mas: mas.join(' · ') });
     }
   }
@@ -2116,7 +2095,7 @@ function pintarMercados() {
   // n.lugares). Cada renglón lleva el nombre de su lugar. Un programa apagado hace más de dos horas no va acá (sí en «Ver
   // más detalle»). 28/11: si terminó solo, «terminó» con la hora y cómo quedó la cuenta; si el guardián la frenó, se dice.
   for (const l of lugaresDe(N.dato)) {
-    const x = l.x, abierto = x && (x.pos ? 'una posición abierta' : x.ordenes > 0 ? (x.ordenes === 1 ? '1 orden puesta' : x.ordenes + ' órdenes puestas') : '');
+    const x = l.x, abierto = x && (x.pos ? 'posición abierta' : x.ordenes > 0 ? x.ordenes + (x.ordenes === 1 ? ' orden' : ' órdenes') : '');
     let posDicha = false, cuentaDicha = false;
     for (const o of l.op) {
       // 01/12: lo apagado va todo (también lo de hace días) en el renglón «apagados o en pausa», con su porqué. Antes, lo
@@ -2124,10 +2103,10 @@ function pintarMercados() {
       let que, activo = false, cuando = '', alerta = '';
       if (!o.corre) {
         const fin = !!o.fin && o.visto > 0;   // terminó solo: su último dato es la hora en que terminó
-        que = fin ? 'terminó' + (x && x.limp > 0 ? ': lo frenó el guardián' : PORQUE_FIN[o.quieto] ? ': ' + PORQUE_FIN[o.quieto] : '') : 'apagado' + (o.visto > 0 ? ' desde ' + cuandoCorto(o.visto) : '');
+        que = fin ? 'terminó' + (x && x.limp > 0 ? ' · guardián' : PORQUE_FIN[o.quieto] ? ' · ' + PORQUE_FIN[o.quieto] : '') : 'apagado' + (o.visto > 0 ? ' ' + cuandoCorto(o.visto) : '');
         if (fin) cuando = cuandoCorto(o.visto);
-        if (abierto && !posDicha) { que += ' · ✖ quedó ' + abierto; activo = posDicha = true; alerta = `✖ ${l.n}: quedó ${abierto}`; }   // lo que sigue abierto sin su programa: en juego
-        else if (fin && x && !abierto) que += '; la cuenta quedó en cero';
+        if (abierto && !posDicha) { que += ' · ✖ ' + abierto; activo = posDicha = true; alerta = `✖ ${l.n}: quedó ${abierto}`; }   // lo que sigue abierto sin su programa: en juego
+        else if (fin && x && !abierto) que += ' · 0';
       }
       else if (o.quieto) { que = (o.quieto === 'frenado' && x && x.limp > 0 ? 'frenado por el guardián' : QUIETO_CORTO[o.quieto] || QUIETO_CORTO.quieto); if (o.quieto === 'pausa' && o.hasta) cuando = o.hasta; }
       else if (x && x.pos && !posDicha) { que = 'Abierta'; activo = posDicha = true; }
@@ -2137,11 +2116,11 @@ function pintarMercados() {
       // 01/12: debajo, sus números. Lo de la cuenta (operaciones de hoy y cuánto lleva) va una vez por lugar, en su primer renglón.
       const mas = [];
       if (activo) {
-        if (o.corre && o.usd > 0) mas.push(`órdenes de ${cifra(o.usd)} USD`);
+        if (o.corre && o.usd > 0) mas.push(`${cifra(o.usd)} USD c/u`);
         if (!cuentaDicha) {
           cuentaDicha = true;
-          mas.push(l.u ? `${l.u.mas ? 'más de ' : ''}${l.u.n === 1 ? '1 operación' : l.u.n.toLocaleString('es-AR') + ' operaciones'} hoy` + (l.u.fills.length ? `, la última ${hora(l.u.fills[0].time)}` : '') : 'sin operaciones hoy');
-          if (x && typeof x.lleva === 'number') mas.push(`lleva ${usd(x.lleva)}` + (x.desde > 0 ? ` desde ${cuandoCorto(x.desde)}` : ''));
+          mas.push(l.u ? `${l.u.mas ? '+' : ''}${l.u.n.toLocaleString('es-AR')} op.` + (l.u.fills.length ? ` · ${hora(l.u.fills[0].time)}` : '') : '0 op.');
+          if (x && typeof x.lleva === 'number') mas.push(usd(x.lleva) + (x.desde > 0 ? ` desde ${cuandoCorto(x.desde)}` : ''));
         }
       }
       // (01/12 13:30) cada mercado que corre es una actividad: un programa con varios («XLM WIF KR200», PopDEX) va en un renglón
@@ -2167,7 +2146,7 @@ function pintarMercados() {
         ...(verMas ? [el('span', { class: 'mas' }, f.mas)] : []));
     };
     const lista = el('ul', { class: 'ops mercados' }, ...activos.map(renglon));
-    if (!activos.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, 'Ahora no hay nada operando.')));
+    if (!activos.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, '—')));
     return [lista];
   };
   const alertaAct = activos.find((f) => f.alerta);
@@ -2210,16 +2189,11 @@ function pintarMas() {
   const deLugares = [...(cada ? pliegue('cada', 'Cada mercado, con todo', 'cada mercado de Hyperliquid, con todo', () => [cada]) : []), ...plieguesNuevos(N.dato)];
   if (deLugares.length) pliegues.push(...pliegue('lugares', 'Cada lugar', 'detalle de cada lugar', () => [grupo(deLugares)], { label: 'Plataformas', resumen: conY(['Hyperliquid', ...ls.map((l) => l.n)]) }));
   const partes = [L.motor, L.pc, L.claude].filter((x) => x && x.titulo);
-  const como = [`Topes: −${TOPE_DIA} USD por día y −${TOPE_TOTAL} en total. Si los toca, para solo.`, 'El día va de 0 a 24 h de Buenos Aires. La ganancia de cada operación ya tiene la comisión descontada.'];
-  if (grafMotor && grafMotor.nota) como.push(grafMotor.nota);
-  como.push(grafMotor ? 'El gráfico «Ganancia por día» es de todo el motor. Hoy es el mismo número de arriba (lo que valen hoy todas las cuentas). Los días de antes, mientras no haya un total anotado de ese día, cuentan lo cerrado en Hyperliquid y en los otros lugares que tienen sus operaciones anotadas.'
-    : 'El gráfico «Ganancia por día» cuenta sólo Hyperliquid, en USD y ya sin la comisión' + (primerDiaMem ? `, desde el ${+primerDiaMem.slice(8)}/${+primerDiaMem.slice(5, 7)}` : '') + '. «Hoy» y «En total» cuentan todos los lugares.');
-  como.push('Tocando «Hoy» se abre cómo fue el día: la línea de 00:00 a ahora (la misma cuenta de «Hoy»), el mercado que más causó cada subida o bajada grande y cuánto lleva cada mercado. Cada mercado se cuenta por sus operaciones: lo cobrado menos lo pagado, más lo que tiene al precio del momento, menos la comisión.');
-  como.push('«Operando ahora» muestra qué corre en este momento por plataforma, y «Últimas cerradas» cuánto dejó cada operación que ya cerró.');
-  como.push('La página se actualiza sola: Hyperliquid una vez por minuto y los otros lugares cada 3 minutos mientras la mirás (y al volver a ella, en el momento). Si se publica otra versión, se recarga sola.' + (ultimoBien ? ` Actualizado a las ${hora(ultimoBien)}.` : ''));
-  if (CARA.puede !== false) como.push('Tu cara: ' + CARA_HONESTO + ' Con la sesión iniciada no la pide mientras la app siga abierta; si la cerrás completamente, vuelve a pedirla.');
+  // 11/12 12:40, ella: «menos texto en todo el motor en el celu, titulos y numeros»: renglones cortos (antes, párrafos).
+  const como = [`Topes: −${TOPE_DIA} por día · −${TOPE_TOTAL} total`, 'Día: 0 a 24 h (Buenos Aires)', 'Se actualiza: Hyperliquid cada 1 min · otros cada 3 min', ...(ultimoBien ? [`Actualizado a las ${hora(ultimoBien)}`] : [])];
+  if (CARA.puede !== false) como.push('Cara: frena a quien tenga el celu desbloqueado · no cifra · no reemplaza tu enlace secreto');
   pliegues.push(...pliegue('como', 'Cómo funciona', 'cómo funciona y estado técnico', () => [el('div', { class: 'tarjeta nov' }, ...como.map((t) => el('p', {}, t))),
-    ...(partes.length ? [el('div', { class: 'tarjeta nov partes', style: 'margin-top:8px' }, ...partes.map((x) => el('p', {}, el('b', {}, punto(x.titulo)), ...(x.texto || []).map((t) => ' ' + t))))] : [])], { label: 'Ayuda y estado' }));
+    ...(partes.length ? [el('div', { class: 'tarjeta nov partes', style: 'margin-top:8px' }, ...partes.map((x) => el('p', {}, el('b', {}, x.titulo))))] : [])], { label: 'Ayuda y estado' }));
   mas.replaceChildren(...(viejo ? [el('p', { class: 'viejo' }, viejo)] : []), ...out, el('div', { class: 'pliegues' }, ...pliegues));
 }
 // «FRENAR TODO» NO SE PIERDE POR LO QUE SE SUMA ARRIBA (lo de siempre no se rompe). Con la letra del teléfono muy grande,
@@ -2280,7 +2254,7 @@ function pintarSonido() {
     if (await despertarSonido()) sonar();   // al activarlo se escucha cómo suena
   });
   // 02/12: la campanita cuenta lo ganado hoy operando en TODOS los lugares (antes, sólo lo cerrado en Hyperliquid). Lo dice acá.
-  sonido.replaceChildren(b, el('p', { class: 'chica' }, 'Campanita cada +1 USD ganado hoy.'));
+  sonido.replaceChildren(b);   // 11/12 12:40: sin la frase
   pintarMas();   // el renglón del desplegable dice si está prendido
 }
 // Cualquier toque fuera de los botones de frenar despierta el sonido (el navegador lo pide) y hace sonar lo que quedó pendiente.
@@ -2531,11 +2505,11 @@ function panelDetalle(cuenta, x, hoy, abiertaHoy) {
     const partes = el('ul', { class: 'ops' }, fila('En Hyperliquid' + (motor.tipo === 'entero' && d !== hoy ? ' (lo cerrado)' : ''), usd(motor.hl), clase(motor.hl)));
     if (otros != null) partes.append(fila(d === hoy ? 'En los otros lugares' : motor.tipo === 'entero' ? 'El resto del motor' : 'Lo cerrado en los otros lugares', usd(otros), clase(otros)));
     caja.append(el('p', { class: 'rot' }, 'De dónde sale'), partes);
-    if (d === hoy) caja.append(el('p', { class: 'chica' }, 'Cuenta lo que valen hoy todas las cuentas: también lo que está abierto y lo que costó mover la plata.'));
-    else if (motor.tipo === 'cerrado') caja.append(el('p', { class: 'chica' }, otros == null ? 'De los otros lugares no llegó el dato de ese día.' : 'Ese día no tiene un total de todo el motor: cuenta sólo lo cerrado.' + (motor.faltan ? ' De algunas operaciones no se sabe el resultado.' : '')));
+    if (d === hoy) caja.append(el('p', { class: 'chica' }, 'Todo el motor'));
+    else if (motor.tipo === 'cerrado') caja.append(el('p', { class: 'chica' }, otros == null ? 'Sin otros lugares' : 'Sólo lo cerrado' + (motor.faltan ? ' De algunas operaciones no se sabe el resultado.' : '')));
   }
   const enHL = motor ? 'en Hyperliquid' : '';
-  if (!det || det.leyendo) { caja.append(el('p', { class: 'chica', role: 'status' }, `Leyendo las operaciones de ese día${enHL ? ' ' + enHL : ''}…`), cerrar); return caja; }
+  if (!det || det.leyendo) { caja.append(el('p', { class: 'chica', role: 'status' }, '…'), cerrar); return caja; }
   if (det.error) { caja.append(el('p', { class: 'chica', role: 'status' }, det.error), cerrar); return caja; }
   if (!det.n) { caja.append(el('p', { class: 'chica' }, `${d === hoy ? 'Hoy' : 'Ese día'} no hubo operaciones${enHL ? ' ' + enHL : ''}.`), cerrar); return caja; }
   const veces = (n, uno, muchos) => (n === 1 ? '1 ' + uno : `${n.toLocaleString('es-AR')} ${muchos}`);
@@ -2546,7 +2520,7 @@ function panelDetalle(cuenta, x, hoy, abiertaHoy) {
   if (det.nTom) como.append(fila(`Cerrando al precio del momento (frenos y salidas) · ${veces(det.nTom, 'vez', 'veces')}`, usd(det.tom), clase(det.tom)));
   como.append(fila('Comisiones (ya descontadas)', plano(det.com)), fila('Operó en total', Math.round(det.vol).toLocaleString('es-AR') + ' USD'));
   caja.append(el('p', { class: 'rot' }, motor ? 'En Hyperliquid, por mercado' : 'Por mercado'), lista, el('p', { class: 'rot' }, motor ? 'En Hyperliquid, cómo salió' : 'Cómo salió'), como, ...porHora(det.horas));
-  if (det.faltan) caja.append(el('p', { class: 'chica' }, 'Faltan operaciones de ese día: la bolsa no las dio todas.'));
+  if (det.faltan) caja.append(el('p', { class: 'chica' }, 'Faltan operaciones'));
   caja.append(cerrar);
   return caja;
 }
@@ -2632,15 +2606,14 @@ function grafico(dias, hoy, abiertaHoy, cuenta) {
 }
 function notaDelGrafico(ver, hoy, cajaPC, delPC) {
   const partes = [], deHoy = ver.find((x) => x.d === hoy), antes = ver.filter((x) => x.d !== hoy);
-  if (deHoy && deHoy.tipo === 'hl') partes.push('Hoy, sólo Hyperliquid: falta el total de las 00:00.');
-  else if (deHoy) partes.push('Hoy es todo el motor.');
+  if (deHoy && deHoy.tipo === 'hl') partes.push('Hoy: sólo Hyperliquid');   // 11/12 12:40: en corto
+  else if (deHoy) partes.push('Hoy: todo el motor');
   if (antes.some((x) => x.tipo === 'cerrado')) {
     const otros = textos(cajaPC.dl);
-    partes.push(!delPC ? `Los días de antes, sólo Hyperliquid: ${quien(N.nube)} no mandó los otros lugares.`
-      : `Los días de antes, sólo lo cerrado en ${otros.length ? conY(['Hyperliquid', ...otros]) : 'Hyperliquid y en los otros lugares'}.`);
-    if (antes.some((x) => x.faltan)) partes.push('De algunas operaciones no se sabe el resultado.');
+    partes.push(!delPC ? 'Antes: sólo Hyperliquid' : 'Antes: sólo lo cerrado');
+    if (antes.some((x) => x.faltan)) partes.push('Faltan resultados');
   }
-  return partes.length > 1 || (deHoy && deHoy.tipo === 'hl') ? partes.join(' ') : '';
+  return partes.length > 1 || (deHoy && deHoy.tipo === 'hl') ? partes.join(' · ') : '';
 }
 
 // QUÉ ESTÁ HACIENDO (24/11; ella, con la escalera de PRL recién encendida: «no lo veo en la app del celu»). Por mercado:
@@ -2664,24 +2637,24 @@ function queHace(ordenes) {
     if (ent.length) {
       const cant = [compras.length ? `${compras.length} ${compras.length === 1 ? 'compra' : 'compras'}` : '', ventas.length ? `${ventas.length} ${ventas.length === 1 ? 'venta' : 'ventas'}` : ''].filter(Boolean);
       const montos = ent.map((o) => +o.limitPx * +o.sz), mn = Math.round(Math.min(...montos)), mx = Math.round(Math.max(...montos));
-      let txt = `${conY(cant)} de ${mn === mx ? mn : mn + ' a ' + mx} USD`;
+      let txt = `${cant.join(' + ')} · ${mn === mx ? mn : mn + '–' + mx} USD`;
       if (compras.length && ventas.length) {
         const c = (Math.max(...compras.map((o) => +o.limitPx)) + Math.min(...ventas.map((o) => +o.limitPx))) / 2;
         const d = [...new Set(ent.map((o) => Math.round(Math.abs(+o.limitPx - c) / c * 1000) / 10))].sort((a, b) => a - b);
-        txt += `, a ${conY(d.map(pct))} del precio`;
+        txt += ` · a ${d.map(pct).join(', ')}`;
       }
-      partes.push(txt + ', esperando un salto para entrar.');
-    } else if (!sale) partes.push(p && !p.usd ? 'En pausa' + (p.vence ? ` hasta ${cuandoVence(p.vence)}` : '') + ': no pone órdenes.' : p && p.espera === 'papel' ? 'Espera a que su prueba en papel vuelva a ganar; mientras tanto no pone órdenes.' : 'Sin órdenes por ahora.');
-    if (sale) partes.push('Tiene una posición y está saliendo.');
-    if (frenos) partes.push('Freno puesto en la bolsa.');
+      partes.push(txt);
+    } else if (!sale) partes.push(p && !p.usd ? 'en pausa' + (p.vence ? ' hasta ' + hastaCorto(p.vence) : '') : p && p.espera === 'papel' ? 'en pausa (papel)' : 'sin órdenes');
+    if (sale) partes.push('saliendo');
+    if (frenos) partes.push('freno en la bolsa');
     // Lo que pasa al vencer lo dice la PC («despues»: 0 es en pausa). Si no lo dice, no se inventa (26/11).
     if (p && p.usd && p.vence) {
       const cuando = cuandoVence(p.vence), Cuando = cuando[0].toUpperCase() + cuando.slice(1);
-      if (!ent.length && !sale) { if (p.despues === 0) partes.push(`${Cuando} queda en pausa.`); }
-      else partes.push(`Así hasta ${cuando}` + (p.despues === 0 ? '; después queda en pausa.' : p.despues > 0 ? `; después sigue con ${p.despues} USD.` : '.'));
+      if (!ent.length && !sale) { if (p.despues === 0) partes.push('pausa ' + hastaCorto(p.vence)); }
+      else partes.push('hasta ' + hastaCorto(p.vence) + (p.despues === 0 ? ' → pausa' : p.despues > 0 ? ` → ${p.despues} USD` : ''));
     }
-    if (p && p.parar) partes.push('Frenado.');
-    renglones.push(el('p', {}, el('b', {}, m + ' · '), partes.join(' ')));
+    if (p && p.parar) partes.push('frenado');
+    renglones.push(el('p', {}, el('b', {}, m + ' · '), partes.join(' · ')));
   }
   if (!renglones.length) return null;
   return el('div', { class: 'tarjeta ahora' }, ...renglones);   // 28/11: va en «Ver más detalle», «Cada mercado, con todo»
@@ -2849,11 +2822,11 @@ function pintarOps() {
   const pusoTxt = (u, s) => {
     const m = u > 0 ? cifra(u < 10 ? Math.round(u * 100) / 100 : Math.round(u)) + ' USD' : '';
     const l = ladoTxt(s);
-    if (l && m) return `${l} · puso ${m}`;
-    if (m) return `Puso ${m}`;
+    if (l && m) return `${l} ${m}`;   // 11/12 12:40: números
+    if (m) return m;
     return l;
   };
-  const resEl = (neto) => (neto >= 0.005 ? el('span', { class: 'res gana' }, 'Ganó ' + usd(neto)) : neto <= -0.005 ? el('span', { class: 'res pierde' }, 'Perdió ' + usd(neto)) : el('span', { class: 'res abrio' }, 'En 0'));
+  const resEl = (neto) => (neto >= 0.005 ? el('span', { class: 'res gana' }, usd(neto)) : neto <= -0.005 ? el('span', { class: 'res pierde' }, usd(neto)) : el('span', { class: 'res abrio' }, '0,00'));
   const fila = (x) => {
     const cl = claseLugar(x.lugar), puso = pusoTxt(x.usd, x.s);
     return el('li', { class: 'borde-' + cl },
@@ -2861,10 +2834,10 @@ function pintarOps() {
       resEl(x.neto));
   };
   const lista = el('ul', { class: 'ops ultimas' }, ...ver.map(fila));
-  if (!ver.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, OPS.pidiendo && !OPS.dato ? `Preguntándole ${aQuien(C.nube)} por las operaciones…` : 'Hoy todavía no cerró ninguna operación.')));
+  if (!ver.length) lista.append(el('li', { class: 'nada' }, el('span', { class: 'que' }, OPS.pidiendo && !OPS.dato ? '…' : '—')));
   else {
     const suma = ver.reduce((s, x) => s + x.neto, 0);
-    lista.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, ver.length === 1 ? 'Esta operación' : `Total (${ver.length})`), resEl(suma)));
+    lista.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, `Total (${ver.length})`), resEl(suma)));
   }
   const partes = [];
   if (porLugar.size >= 2) {
@@ -2881,13 +2854,13 @@ function pintarOps() {
   }
   partes.push(lista);
   // Si lo de los otros lugares no es de recién (lo guardado en el teléfono, o la PC no contesta), se dice de cuándo es.
-  if (OPS.dato && !(Date.now() - OPS.recibido < 5 * 60000)) partes.push(el('p', { class: 'viejo' }, `Lo de los otros lugares es de ${cuandoEs(OPS.dato.t * 1000)}${OPS.pidiendo ? ': le estoy preguntando ' + aQuien(C.nube) : ''}.`.replace('de el ', 'del ')));
+  if (OPS.dato && !(Date.now() - OPS.recibido < 5 * 60000)) partes.push(el('p', { class: 'viejo' }, `Otros lugares: dato de ${cuandoEs(OPS.dato.t * 1000)}${OPS.pidiendo ? ' …' : ''}`));
   if (resto.length) partes.push(el('div', { class: 'pliegues opsmas' }, ...pliegue('opsmas', 'Las operaciones anteriores de hoy', resto.length === 1 ? 'la anterior de hoy' : `las ${resto.length} anteriores de hoy`, () => [el('ul', { class: 'ops ultimas' }, ...resto.map(fila))], { label: `Anteriores de hoy (${resto.length})` })));
   if (diasAntOps.length) {
     partes.push(el('div', { class: 'pliegues opsmas' }, ...pliegue('opsdiasant', 'Días anteriores', 'las de días anteriores', () => {
       const la = el('ul', { class: 'ops ultimas' }, ...diasAntOps.map(fila));
       const sumaAnt = diasAntOps.reduce((s, x) => s + x.neto, 0);
-      la.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, diasAntOps.length === 1 ? 'Esta operación' : `Total (${diasAntOps.length})`), resEl(sumaAnt)));
+      la.append(el('li', { class: 'suma' }, el('span', { class: 'que' }, `Total (${diasAntOps.length})`), resEl(sumaAnt)));
       return [la];
     }, { label: `Días anteriores (${diasAntOps.length})` })));
   }
@@ -2903,9 +2876,8 @@ function pintarOps() {
     'data-p': 'ultimas',
     'data-t': 'Últimas operaciones',
   },
-    el('span', { class: 'pal' },
-      abierta ? 'Cerrar Últimas operaciones' : '🔒 Últimas operaciones',
-      ...(!abierta ? [el('span', { class: 'resumen' }, OPS_CARA.esperando ? 'Esperando tu cara…' : (OPS_CARA.aviso || resumenOps))] : [])),
+    // 11/12 12:30, ella: «saca el candado y la info debajo de últimas operaciones»: sin 🔒, sin renglón de resumen y sin cara.
+    el('span', { class: 'pal' }, abierta ? 'Cerrar Últimas operaciones' : 'Últimas operaciones'),
     el('span', { class: 'flecha', 'aria-hidden': 'true' }, abierta ? '▴' : '▾'));
   btnOps.addEventListener('click', abrirOpsConCara);
   opsEl.replaceChildren(el('div', { class: 'pliegues' }, btnOps, ...(abierta ? [el('div', { class: 'pliegue-cuerpo' }, ...partes)] : [])));
@@ -2979,6 +2951,7 @@ async function probarLlave(id) {
 }
 const CLAVE_CARA_OPS = 'cara_ops1';
 const OPS_CARA = { desbloqueada: false, esperando: false, aviso: '', toque: 0 };
+const OPS_SIN_CARA = true;   // 11/12 12:30, ella: «saca el candado» de «Últimas operaciones»
 function leerLlaveOps() {
   try { const g = JSON.parse(localStorage.getItem(CLAVE_CARA_OPS) || 'null'); if (g && typeof g.id === 'string' && /^[A-Za-z0-9_-]{16,}$/.test(g.id)) return g; } catch { /* */ }
   return null;
@@ -2994,6 +2967,8 @@ async function abrirOpsConCara() {
   if (OPS_CARA.esperando || Date.now() - OPS_CARA.toque < 700) return;
   OPS_CARA.toque = Date.now();
   if (OPS_CARA.desbloqueada && abiertos.has('ultimas')) { cerrarOpsCara(true); return; }
+  // 11/12 12:30, ella: «saca el candado»: se abre con un toque, sin pedir la cara (la página entera sigue protegida si ella la protegió).
+  if (OPS_SIN_CARA) { OPS_CARA.desbloqueada = true; OPS_CARA.aviso = ''; abiertos.add('ultimas'); pintarOps(); return; }
   if (CARA.puede === false) { OPS_CARA.aviso = 'Este dispositivo no tiene reconocimiento facial para abrir esta sección.'; pintarOps(); return; }
   const id = CARA.llave?.id || leerLlaveOps()?.id || null;
   OPS_CARA.esperando = true; OPS_CARA.aviso = ''; pintarOps();
@@ -3034,14 +3009,14 @@ let sesionToque = 0, sesionAviso = '';
 function pintarSesion() {
   if (CARA.cerrada) return;
   const boton = (t, fn) => { const b = el('button', { class: 'otro', type: 'button' }, t); b.addEventListener('click', () => { if (Date.now() - sesionToque < 700) return; sesionToque = Date.now(); fn(); }); return b; };
-  if (!CARA.llave) { sesionEl.replaceChildren(el('p', { class: 'fuerte' }, '✔ La sesión queda iniciada en este celu: al abrir no pide nada.')); return; }
+  if (!CARA.llave) { sesionEl.replaceChildren(el('p', { class: 'fuerte' }, '✔ Sesión iniciada')); return; }
   if (sesionIniciada()) {
-    sesionEl.replaceChildren(el('p', { class: 'fuerte', role: 'status' }, sesionAviso || '✔ Sesión iniciada mientras la app siga abierta. Si la cerrás del todo, vuelve a pedir tu cara.'),
+    sesionEl.replaceChildren(el('p', { class: 'fuerte', role: 'status' }, sesionAviso || '✔ Sesión iniciada'),
       boton('Cerrar la sesión', () => { cerrarSesion(); sesionAviso = ''; cerrarConCara(); }));
     return;
   }
-  sesionEl.replaceChildren(boton('Mantener la sesión iniciada', () => { sesionAviso = iniciarSesion() ? '✔ Listo: no te pide la cara mientras siga abierta. Si la cerrás del todo, la vuelve a pedir.' : '✖ Este celu no deja guardarlo: sigue pidiendo la cara.'; pintarSesion(); pintarCaraPie(); }),
-    el('p', sesionAviso ? { class: 'fuerte', role: 'status' } : {}, sesionAviso || 'Pide tu cara al abrir y al volver después de 5 minutos.'));
+  sesionEl.replaceChildren(boton('Mantener la sesión iniciada', () => { sesionAviso = iniciarSesion() ? '✔ Sesión iniciada' : '✖ Este celu no deja guardarla'; pintarSesion(); pintarCaraPie(); }),
+    ...(sesionAviso ? [el('p', { class: 'fuerte', role: 'status' }, sesionAviso)] : []));
 }
 // La pantalla de la cara: una frase, el botón de 88 y, si falló, qué pasó y qué hacer. Nada más (ni las luces).
 // (01/12 13:30) Debajo del botón, el interruptor «Mantener la sesión iniciada», prendido: con la cara, queda iniciada.
@@ -3082,10 +3057,10 @@ function pintarCaraPie() {
   let partes = [];
   if (CARA.ocupada) partes = [linea('Esperando tu cara…', true)];
   // 28/11: un botón y UNA línea. Lo que es y lo que no (CARA_HONESTO) quedó en «Ver más detalle», «Cómo funciona».
-  else if (CARA.llave) partes = [linea(CARA.aviso || (sesionIniciada() ? '🔒 Protegida con tu cara. Con la sesión iniciada no la pide mientras siga abierta; si la cerrás del todo, vuelve a pedirla.' : '🔒 Protegida con tu cara: la pide al abrir y al volver después de 5 minutos.'), true), boton('Dejar de pedir la cara', dejarLaCara)];
+  else if (CARA.llave) partes = [linea(CARA.aviso || '🔒 Protegida con tu cara', true), boton('Dejar de pedir la cara', dejarLaCara)];
   else if (CARA.paso === 'probar') partes = [linea('La llave está creada. Falta probarla una vez con tu cara.', true), boton('Probar con tu cara', probarNueva)];
   else if (CARA.puede === false) partes = [linea('Este teléfono no deja proteger la página con tu cara: sigue como hoy.')];
-  else if (CARA.puede) partes = [...(CARA.aviso ? [linea(CARA.aviso, true)] : []), boton('Proteger con tu cara', protegerConCara), linea('Pide tu cara al abrir y al volver después de 5 minutos.')];
+  else if (CARA.puede) partes = [...(CARA.aviso ? [linea(CARA.aviso, true)] : []), boton('Proteger con tu cara', protegerConCara)];
   caraPie.replaceChildren(...partes);
   if (CARA.ocupada || CARA.paso === 'probar' || CARA.aviso) irTab('mas');
   pintarMas();   // «Cómo funciona» dice lo de la cara sólo si este teléfono puede usarla
@@ -3259,14 +3234,14 @@ function arrancar() {
 // (02/12, AL DÍA) Al volver: refrescar() pide todo en el momento, aunque haya algo colgado de antes de irse. Lo mismo cuando el
 // iPhone la saca de su memoria («pageshow» con «persisted») y cuando toma el foco; si llegan juntos, pide una sola vez.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); if (CARA.llave && !CARA.cerrada && !sesionIniciada()) document.body.classList.add('tapado'); return; }
+  if (document.hidden) { if (!OPS_SIN_CARA) cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); if (CARA.llave && !CARA.cerrada && !sesionIniciada()) document.body.classList.add('tapado'); return; }
   document.body.classList.remove('tapado');
   setTimeout(() => revisarVersion('volver'), 0);   // 01/12: si se publicó otra versión, se recarga sola («LA PÁGINA SE ACTUALIZA SOLA»)
   if (CARA.cerrada) return;
   if (CARA.llave && !sesionIniciada() && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) { cerrarConCara(); return; }
   refrescar('volver');
 });
-window.addEventListener('pagehide', () => { cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); });
+window.addEventListener('pagehide', () => { if (!OPS_SIN_CARA) cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); });
 window.addEventListener('pageshow', (e) => { if (e.persisted && CARA.llave && !sesionIniciada() && !CARA.cerrada && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) cerrarConCara(); if (e.persisted) { setTimeout(() => revisarVersion('volver'), 0); refrescar('volver'); } });
 window.addEventListener('focus', () => refrescar('volver'));
 setInterval(alDia, 10000);   // 02/12 (AL DÍA): cada 10 s, con la página a la vista
