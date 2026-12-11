@@ -2150,10 +2150,9 @@ function pintarMercados() {
     return [lista];
   };
   const alertaAct = activos.find((f) => f.alerta);
-  const lbl = activos.length ? `Operando ahora (${activos.length})` : 'Operando ahora';
-  const bloquesVivo = [
-    ...pliegue('operando', 'Operando ahora', 'lo que está operando ahora', listaActivos, { label: lbl, resumen: alertaAct ? alertaAct.alerta : '' }),
-  ];
+  // 11/12 13:20, ella: «toco en vivo y no abre nada»: al abrir «En vivo» se veían sólo otros dos desplegables cerrados. Ahora la
+  // lista de lo que opera va directo; «En pausa» sigue en su desplegable.
+  const bloquesVivo = [...listaActivos()];
   if (quietos.length) {
     const cuales = () => [el('ul', { class: 'apagados' }, ...quietos.map((f) => el('li', {}, el('span', { class: 'badge-lug lug-' + claseLugar(f.lugar) }, f.lugar), ' ', el('b', {}, f.mercado), ' · ' + f.que + (f.cuando ? ' ' + f.cuando : ''))))];
     bloquesVivo.push(...pliegue('apagados', 'Apagados o en pausa', quietos.length === 1 ? 'el que está apagado o en pausa' : `los ${quietos.length} apagados o en pausa`, cuales, { label: `En pausa (${quietos.length})` }));
