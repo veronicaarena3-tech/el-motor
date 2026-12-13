@@ -498,6 +498,35 @@ ul.mirado .por { display: block; margin-top: 2px; }
 .mas-bloque .sonido, .mas-bloque .carapie, .mas-bloque .sesion { margin-top: 0; padding-top: 0; border-top: 0; }
 /* Protegida y fuera de la pantalla: lo de adentro se tapa (por si el teléfono saca una foto para la lista de apps). */
 body.tapado main { visibility: hidden; }
+/* 13/12: Outcome diario (el desplegable de Hoy). Colores validados con el validador de paleta en claro y en oscuro. */
+:root { --od-justo: #257de0; --od-out: #f47230; --od-mia: #00b894; --od-grilla: #e8e6e1; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --od-justo: #338ced; --od-out: #e76624; --od-mia: #00a888; --od-grilla: #2e2e2e; } }
+:root[data-theme="dark"] { --od-justo: #338ced; --od-out: #e76624; --od-mia: #00a888; --od-grilla: #2e2e2e; }
+.od { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 12px; position: relative; }
+.od .od-merc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.od .od-merc button { font: inherit; font-size: var(--f15); min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--borde); background: var(--tarjeta); color: var(--texto); cursor: pointer; }
+.od .od-merc button[aria-pressed="true"] { background: var(--cab-fondo); color: var(--cab-texto); border-color: var(--cab-fondo); }
+.od .od-merc .punto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--od-mia); margin-left: 6px; vertical-align: middle; }
+.od .od-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+.od .od-tile { border: 1px solid var(--borde); border-radius: 12px; padding: 8px 10px; }
+.od .od-tile .q { font-size: var(--f15); color: var(--suave); display: flex; align-items: center; gap: 6px; }
+.od .od-tile .v { font-size: var(--f22); font-weight: 700; }
+.od .od-tile .m { font-size: var(--f15); color: var(--suave); }
+.od .key { display: inline-block; width: 16px; height: 3px; border-radius: 2px; flex: none; }
+.od .od-ley { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--f15); color: var(--suave); margin: 4px 0 6px; }
+.od .od-ley span { display: inline-flex; align-items: center; gap: 6px; }
+.od svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.od svg text { font-family: inherit; }
+.od .od-tip { position: absolute; pointer-events: none; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; padding: 8px 10px; font-size: var(--f15); box-shadow: 0 4px 14px rgba(0,0,0,.18); display: none; z-index: 3; min-width: 180px; }
+.od .od-tip .h { color: var(--suave); margin-bottom: 2px; }
+.od .od-tip .r { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.od .od-tip .r b { min-width: 48px; }
+.od .od-nota { font-size: var(--f15); color: var(--suave); margin: 6px 0 0; }
+.od details { margin-top: 8px; }
+.od summary { cursor: pointer; font-size: var(--f15); min-height: 32px; color: var(--suave); }
+.od table { border-collapse: collapse; width: 100%; font-size: var(--f15); }
+.od th, .od td { text-align: right; padding: 3px 6px; border-bottom: 1px solid var(--od-grilla); }
+.od th:first-child, .od td:first-child { text-align: left; }
 </style>
 </head>
 <body>
@@ -1765,6 +1794,177 @@ function bloqueTendencias() {
   if (th > 0) caja.append(el('p', { class: 'chica gris' }, `${new Date(th).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })}`));
   return caja;
 }
+// ---------- OUTCOME DIARIO (13/12/2026) ----------
+// Ella: «Quiero ver su funcionamiento en el motor. Cómo se puede graficar?» y «Como me lo mostras en el motor?». Un desplegable
+// en Hoy: por mercado, el precio justo (la fórmula con el perpetuo, la misma idea con que opera el programa), el último precio
+// operado en Outcome, nuestras compras y nuestras órdenes de ahora; arriba, lo que va hoy en ese mercado. Lee sólo la bolsa
+// (datos públicos y la cuenta), cada minuto y sólo con el desplegable abierto en Hoy. Nada de esto manda órdenes.
+const OD_PERPS = ['xyz:SILVER', 'xyz:SPCX', 'xyz:MU', 'xyz:CL', 'xyz:NVDA'];   // los que opera (REGLA.txt de outcome diario, AGREGADO 6)
+const OD_VENTANA_H = 9, OD_CORTE_MKT = -4;
+const outcomeEl = el('div', { class: 'od' });
+const OD = { mercados: [], elegido: null, datos: null, cargando: false, t: 0, error: '', activos: new Set(), compras: 0, timer: null };
+const odPHI = (x) => { const z = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * z);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z);
+  return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y); };
+const odTau = (vence, t) => Math.max(0.5, (vence - t) / 60e3 - 0.5);
+const odFv = (S, K, s, tau) => (S > 0 && K > 0 && s > 0 && tau > 0) ? odPHI(Math.log(S / K) / (s * Math.sqrt(tau))) : NaN;
+const odBuscar = (arr, t) => { let a = 0, b = arr.length - 1, r = -1; while (a <= b) { const m = (a + b) >> 1; if (arr[m][0] <= t) { r = m; a = m + 1; } else b = m - 1; } return r; };
+function odSigma(v1, t, minutos = 360) {
+  const fin = odBuscar(v1, t - 60e3); if (fin < 1) return NaN;
+  const t0 = v1[fin][0] - minutos * 60e3; let s = 0, s2 = 0, n = 0, prev = null;
+  for (let i = fin; i >= 0 && v1[i][0] > t0; i--) { if (prev != null) { const r = Math.log(prev / v1[i][4]); s += r; s2 += r * r; } prev = v1[i][4]; n++; }
+  if (n < 30) return NaN;
+  const media = s / minutos, varz = s2 / minutos - media * media;
+  return Math.max(1e-5, Math.sqrt(Math.max(0, varz)));
+}
+const odC = (p, d = 1) => Number.isFinite(p) ? (p * 100).toFixed(d).replace('.', ',') + ' c' : '—';
+const odFirm = (x, d = 1) => Number.isFinite(x) ? (x > 0.0005 ? '+' : x < -0.0005 ? '−' : '') + Math.abs(x).toFixed(d).replace('.', ',') : '—';
+const odNombre = (m) => ({ 'xyz:SILVER': 'Plata', 'xyz:CL': 'Petróleo', 'xyz:NVDA': 'Nvidia' }[m.perp] || m.perp.replace('xyz:', '')) + ' > ' + m.K.toLocaleString('es-AR');
+const odSvg = (tag, attrs = {}, padre) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (padre) padre.appendChild(e); return e; };
+const odTexto = (padre, x, y, s, attrs = {}) => { const t = odSvg('text', { x, y, 'font-size': 14, fill: 'var(--suave)', ...attrs }, padre); t.textContent = s; return t; };
+const odPedir = (body) => fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => { if (!r.ok) throw new Error('la bolsa contestó ' + r.status); return r.json(); });
+function odVisible() { return tabActiva === 'hoy' && abiertos.has('outcome') && !document.hidden; }
+function odAbrir() {
+  if (!OD.timer) OD.timer = setInterval(() => { if (odVisible()) odCargar(); }, 60000);
+  if (!OD.cargando && Date.now() - OD.t > 55000) odCargar(); else if (OD.datos) odPintar();
+  return outcomeEl;
+}
+async function odCargar() {
+  if (OD.cargando) return; OD.cargando = true;
+  try {
+    const cuenta = leerCuenta(), ahora = Date.now();
+    const meta = await odPedir({ type: 'outcomeMeta' });
+    const desc = (d) => { const o = {}; for (const p of String(d).split('|')) { const i = p.indexOf(':'); o[p.slice(0, i)] = p.slice(i + 1); } return o; };
+    OD.mercados = (meta.outcomes || []).filter((o) => o.name === 'template:binaryPrice' && o.venue === 'out').map((o) => {
+      const d = desc(o.description), tm = d.time || '';
+      return { id: o.outcome, perp: d.perp, K: Number(d.threshold), vence: Date.UTC(+tm.slice(0, 4), +tm.slice(4, 6) - 1, +tm.slice(6, 8), +tm.slice(9, 11), +tm.slice(11, 13)) };
+    }).filter((m) => OD_PERPS.includes(m.perp) && m.K > 0 && m.vence > ahora && m.vence < ahora + 30 * 3600e3)
+      .sort((a, b) => a.vence - b.vence || OD_PERPS.indexOf(a.perp) - OD_PERPS.indexOf(b.perp));
+    let fills = [], ords = [];
+    if (cuenta) [fills, ords] = await Promise.all([
+      odPedir({ type: 'userFillsByTime', user: cuenta, startTime: ahora - 30 * 3600e3 }).catch(() => []),
+      odPedir({ type: 'frontendOpenOrders', user: cuenta }).catch(() => []),
+    ]);
+    const ids = new Set(OD.mercados.map((m) => m.id)), deCoin = (c) => (String(c).startsWith('#') ? Math.floor(Number(String(c).slice(1)) / 10) : null);
+    OD.activos = new Set([...fills, ...ords].map((x) => deCoin(x.coin)).filter((o) => ids.has(o)));
+    OD.compras = fills.filter((f) => ids.has(deCoin(f.coin)) && f.side === 'B' && f.time >= ahora - 24 * 3600e3).length;
+    if (!OD.elegido || !ids.has(OD.elegido)) OD.elegido = (OD.mercados.find((m) => OD.activos.has(m.id)) || OD.mercados[0] || {}).id ?? null;
+    const m = OD.mercados.find((x) => x.id === OD.elegido);
+    if (!m) { OD.datos = null; OD.error = ''; OD.t = Date.now(); odPintar(); return; }
+    const desde = m.vence - OD_VENTANA_H * 3600e3, hasta = Math.min(ahora, m.vence), si = '#' + (10 * m.id), no = '#' + (10 * m.id + 1);
+    const [vPerp, vSi, libroSi, libroPerp] = await Promise.all([
+      odPedir({ type: 'candleSnapshot', req: { coin: m.perp, interval: '1m', startTime: desde - 370 * 60e3, endTime: hasta } }),
+      odPedir({ type: 'candleSnapshot', req: { coin: si, interval: '1m', startTime: desde - 24 * 3600e3, endTime: hasta } }),
+      odPedir({ type: 'l2Book', coin: si }).catch(() => null),
+      odPedir({ type: 'l2Book', coin: m.perp }).catch(() => null),
+    ]);
+    const v1 = (vPerp || []).map((c) => [c.t, +c.o, +c.h, +c.l, +c.c]);
+    const serie = [];
+    for (const c of v1) { const t = c[0] + 60e3; if (t < desde || t > hasta) continue; const p = odFv(c[4], m.K, odSigma(v1, t), odTau(m.vence, t)); if (Number.isFinite(p)) serie.push({ t, fv: p, S: c[4] }); }
+    const op = (vSi || []).map((c) => [c.T + 1, +c.c]).sort((a, b) => a[0] - b[0]);
+    for (const p of serie) { const i = odBuscar(op, p.t); p.out = i >= 0 ? op[i][1] : NaN; }
+    const mias = fills.filter((f) => (f.coin === si || f.coin === no) && f.time >= desde).map((f) => ({ t: f.time, lado: f.coin === si ? 'SÍ' : 'NO', compra: f.side === 'B', px: +f.px, sz: +f.sz, y: f.coin === si ? +f.px : 1 - +f.px }));
+    const ordenes = ords.filter((o) => o.coin === si || o.coin === no).map((o) => ({ lado: o.coin === si ? 'SÍ' : 'NO', px: +o.limitPx, y: o.coin === si ? +o.limitPx : 1 - +o.limitPx, sz: +o.sz }));
+    for (const p of serie) { let r = 0, hay = false; for (const f of mias) { if (f.t > p.t) continue; hay = true; const valor = f.lado === 'SÍ' ? p.fv : 1 - p.fv; r += (f.compra ? 1 : -1) * f.sz * (valor - f.px); } p.res = hay ? r : NaN; }
+    const medio = (l) => { const b = l?.levels?.[0]?.[0]?.px, a = l?.levels?.[1]?.[0]?.px; return (b && a) ? (+b + +a) / 2 : NaN; };
+    const sAhora = medio(libroPerp), fvAhora = Number.isFinite(sAhora) ? odFv(sAhora, m.K, odSigma(v1, ahora), odTau(m.vence, ahora)) : serie.at(-1)?.fv;
+    OD.datos = { m, desde, serie, mias, ordenes, fvAhora, outAhora: medio(libroSi), sAhora, hayCuenta: !!cuenta };
+    OD.error = ''; OD.t = Date.now();
+  } catch (e) { OD.error = 'No pude leer la bolsa (' + (e && e.message || e) + '). Pruebo de nuevo en un minuto.'; }
+  finally { OD.cargando = false; }
+  odPintar();
+}
+function odPintar() {
+  const hijos = [];
+  if (OD.mercados.length) {
+    const fila = el('div', { class: 'od-merc', role: 'group', 'aria-label': 'Mercado' });
+    for (const m of OD.mercados) {
+      const b = el('button', { type: 'button', 'aria-pressed': String(m.id === OD.elegido) }, odNombre(m) + ' · ' + hora(m.vence));
+      if (OD.activos.has(m.id)) b.append(el('span', { class: 'punto', title: 'operando', 'aria-label': 'operando' }));
+      b.addEventListener('click', () => { if (OD.elegido === m.id) return; OD.elegido = m.id; OD.t = 0; odPintar(); odCargar(); });
+      fila.append(b);
+    }
+    hijos.push(fila);
+  }
+  const d = OD.datos;
+  if (!d) {
+    hijos.push(el('p', { class: 'od-nota' }, OD.error || (OD.cargando || !OD.t ? 'Leyendo la bolsa…' : 'Ahora no hay un mercado diario abierto de los que opera.')));
+    outcomeEl.replaceChildren(...hijos); return;
+  }
+  const falta = d.m.vence - Date.now(), h = Math.floor(falta / 3600e3), mi = Math.max(0, Math.floor((falta % 3600e3) / 60e3));
+  const ult = [...d.serie].reverse().find((p) => Number.isFinite(p.res));
+  const tile = (q, v, m, key) => el('div', { class: 'od-tile' }, el('div', { class: 'q' }, ...(key ? [el('i', { class: 'key', style: 'background:' + key })] : []), q), el('div', { class: 'v' }, v), el('div', { class: 'm' }, m));
+  hijos.push(el('div', { class: 'od-tiles' },
+    tile('Precio justo', odC(d.fvAhora), d.m.perp.replace('xyz:', '') + ' en ' + (Number.isFinite(d.sAhora) ? d.sAhora.toLocaleString('es-AR') : '—'), 'var(--od-justo)'),
+    tile('En Outcome', odC(d.outAhora), 'diferencia ' + odFirm((d.outAhora - d.fvAhora) * 100) + ' c', 'var(--od-out)'),
+    tile('Este mercado hoy', ult ? usd(ult.res) : 'sin compras', 'sin el premio · corte ' + usd(OD_CORTE_MKT), 'var(--od-mia)'),
+    tile('Cierra', hora(d.m.vence), falta > 0 ? 'en ' + (h ? h + ' h ' : '') + mi + ' min' : 'ya cerró')));
+  hijos.push(el('div', { class: 'od-ley' },
+    el('span', {}, el('i', { class: 'key', style: 'background:var(--od-justo)' }), 'Precio justo'),
+    el('span', {}, el('i', { class: 'key', style: 'background:var(--od-out)' }), 'Último en Outcome'),
+    el('span', {}, '▲▼ ', 'Nuestras compras (SÍ / NO)'),
+    el('span', {}, '— ', 'Nuestras órdenes ahora')));
+  const caja = el('div', {}); hijos.push(caja);
+  const tip = el('div', { class: 'od-tip' }); hijos.push(tip);
+  hijos.push(el('p', { class: 'od-nota' }, `En centavos: 72 c = 72 % de que cierre arriba. El programa no compra por la fórmula sola: pone sus órdenes cerca del precio de Outcome, dentro de la zona que cobra premio. Compras de las últimas 24 h en los 5 mercados: ${OD.compras}.` + (d.hayCuenta ? '' : ' Sin la cuenta en la dirección no se ven nuestras compras.')));
+  const filas = d.serie.filter((p) => Math.round(p.t / 60e3) % 15 === 0);
+  const tb = el('tbody', {}, ...filas.map((p) => el('tr', {}, ...[hora(p.t), odC(p.fv), odC(p.out), odFirm((p.out - p.fv) * 100) + ' c'].map((v) => el('td', {}, v)))));
+  hijos.push(el('details', {}, el('summary', {}, 'Ver en tabla (cada 15 minutos)'), el('table', {}, el('thead', {}, el('tr', {}, ...['Hora', 'Justo', 'Outcome', 'Diferencia'].map((v) => el('th', {}, v)))), tb)));
+  if (OD.error) hijos.push(el('p', { class: 'od-nota' }, OD.error));
+  outcomeEl.replaceChildren(...hijos);
+  odGrafico(caja, tip, d);
+}
+function odGrafico(caja, tip, d) {
+  if (!d.serie.length) { caja.append(el('p', { class: 'od-nota' }, 'Todavía no hay datos de este mercado.')); return; }
+  const W = Math.max(300, caja.clientWidth || outcomeEl.clientWidth || 340), H = W < 480 ? 260 : 320, M = { l: 34, r: W < 480 ? 64 : 84, t: 12, b: 26 };
+  const svg = odSvg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Precio justo y precio en Outcome a lo largo del día' }, caja);
+  const x0 = d.desde, x1 = d.m.vence;
+  const vals = d.serie.flatMap((p) => [p.fv, p.out]).concat(d.mias.map((f) => f.y), d.ordenes.map((o) => o.y)).filter(Number.isFinite);
+  let lo = Math.min(...vals) * 100 - 3, hi = Math.max(...vals) * 100 + 3;
+  if (hi - lo < 12) { const c = (hi + lo) / 2; lo = c - 6; hi = c + 6; }
+  lo = Math.max(0, Math.floor(lo / 5) * 5); hi = Math.min(100, Math.ceil(hi / 5) * 5);
+  const X = (t) => M.l + (t - x0) / (x1 - x0) * (W - M.l - M.r), Y = (p) => M.t + (hi - p * 100) / (hi - lo) * (H - M.t - M.b);
+  const paso = (hi - lo) > 40 ? 20 : (hi - lo) > 20 ? 10 : 5;
+  for (let v = lo; v <= hi + 1e-9; v += paso) { odSvg('line', { x1: M.l, x2: W - M.r, y1: Y(v / 100), y2: Y(v / 100), stroke: 'var(--od-grilla)', 'stroke-width': 1 }, svg); odTexto(svg, M.l - 5, Y(v / 100) + 5, String(v), { 'text-anchor': 'end' }); }
+  const cada = W < 480 ? 3 : 2;
+  for (let t = Math.ceil(x0 / 3600e3) * 3600e3; t <= x1; t += cada * 3600e3) odTexto(svg, X(t), H - 6, hora(t), { 'text-anchor': 'middle' });
+  odSvg('line', { x1: X(x1), x2: X(x1), y1: M.t, y2: H - M.b, stroke: 'var(--texto)', 'stroke-width': 1 }, svg);
+  odTexto(svg, X(x1) + 5, M.t + 13, 'Cierre', { fill: 'var(--texto)' });
+  const linea = (pts, color, escalon) => { let dd = '', prev = null; for (const p of pts) { if (!Number.isFinite(p.v)) { prev = null; continue; } const x = X(p.t), y = Y(p.v); dd += prev == null ? `M${x},${y}` : (escalon ? `H${x}V${y}` : `L${x},${y}`); prev = y; } if (dd) odSvg('path', { d: dd, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg); };
+  linea(d.serie.map((p) => ({ t: p.t, v: p.out })), 'var(--od-out)', true);
+  linea(d.serie.map((p) => ({ t: p.t, v: p.fv })), 'var(--od-justo)', false);
+  const u = d.serie.at(-1), xu = X(u.t);
+  odSvg('circle', { cx: xu, cy: Y(u.fv), r: 4, fill: 'var(--od-justo)', stroke: 'var(--tarjeta)', 'stroke-width': 2 }, svg);
+  for (const o of d.ordenes) { const y = Y(o.y); odSvg('line', { x1: xu + 4, x2: xu + 22, y1: y, y2: y, stroke: 'var(--od-mia)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg); }
+  if (d.ordenes.length && xu < X(x1) - 60) odTexto(svg, xu + 26, Y(d.ordenes[0].y) + 5, 'órdenes', { fill: 'var(--texto)' });
+  for (const f of d.mias) {
+    const x = X(f.t), y = Y(f.y), arriba = f.lado === 'SÍ';
+    odSvg('path', { d: arriba ? `M${x},${y - 7} L${x + 6},${y + 5} L${x - 6},${y + 5} Z` : `M${x},${y + 7} L${x + 6},${y - 5} L${x - 6},${y - 5} Z`, fill: 'var(--od-mia)', stroke: 'var(--tarjeta)', 'stroke-width': 2 }, svg);
+  }
+  const mira = odSvg('line', { y1: M.t, y2: H - M.b, stroke: 'var(--eje)', 'stroke-width': 1, visibility: 'hidden' }, svg);
+  const zona = odSvg('rect', { x: M.l, y: M.t, width: Math.max(1, W - M.l - M.r), height: H - M.t - M.b, fill: 'transparent', tabindex: 0, 'aria-label': 'Pasá el dedo para ver cada minuto' }, svg);
+  const ts = d.serie.map((p) => [p.t]);
+  const mostrar = (clientX) => {
+    const r = svg.getBoundingClientRect(), xs = (clientX - r.left) * W / r.width, t = x0 + (xs - M.l) / (W - M.l - M.r) * (x1 - x0);
+    const p = d.serie[Math.max(0, Math.min(d.serie.length - 1, odBuscar(ts, t)))]; if (!p) return;
+    const x = X(p.t); mira.setAttribute('x1', x); mira.setAttribute('x2', x); mira.setAttribute('visibility', 'visible');
+    const fila = (color, v, n) => el('div', { class: 'r' }, ...(color ? [el('i', { class: 'key', style: 'background:' + color })] : []), el('b', {}, v), el('span', {}, n));
+    tip.replaceChildren(el('div', { class: 'h' }, hora(p.t) + ' · ' + d.m.perp.replace('xyz:', '') + ' en ' + p.S.toLocaleString('es-AR')),
+      fila('var(--od-justo)', odC(p.fv), 'justo'), fila('var(--od-out)', odC(p.out), 'Outcome'), fila('', odFirm((p.out - p.fv) * 100) + ' c', 'diferencia'),
+      ...d.mias.filter((f) => Math.abs(f.t - p.t) <= 90e3).map((f) => fila('var(--od-mia)', usd(f.sz * f.px).replace(/^\+/, ''), (f.compra ? 'compramos ' : 'vendimos ') + f.lado + ' a ' + odC(f.px))));
+    tip.style.display = 'block';
+    const cr = outcomeEl.getBoundingClientRect(), px = (x / W) * r.width + (r.left - cr.left);
+    tip.style.left = Math.min(cr.width - tip.offsetWidth - 6, Math.max(6, px + 10)) + 'px'; tip.style.top = (r.top - cr.top + 6) + 'px';
+  };
+  const ocultar = () => { tip.style.display = 'none'; mira.setAttribute('visibility', 'hidden'); };
+  zona.addEventListener('pointermove', (e) => mostrar(e.clientX)); zona.addEventListener('pointerdown', (e) => mostrar(e.clientX));
+  zona.addEventListener('pointerleave', ocultar); zona.addEventListener('blur', ocultar);
+  zona.addEventListener('focus', () => { const r = svg.getBoundingClientRect(); mostrar(r.left + xu * r.width / W); });
+}
+function odResumen() {
+  if (!OD.t) return '';
+  return OD.activos.size ? `operando ${OD.activos.size} ${OD.activos.size === 1 ? 'mercado' : 'mercados'}` : 'sin órdenes ahora';
+}
 function pintarHoyExtras() {
   const out = [];
   mirarAgenda();   // (11/12) trae también las tendencias
@@ -1773,6 +1973,8 @@ function pintarHoyExtras() {
     const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
     out.push(...pliegue('envivo', 'En vivo', 'lo que está en vivo', () => [mercadosEl], { label: lblVivo, resumen: vivoInfo.alerta }));
   }
+  // 13/12: Outcome diario (opera con plata desde las 16:57): el gráfico del precio justo, debajo de «En vivo»
+  out.push(...pliegue('outcome', 'Outcome diario', 'Outcome diario', () => [odAbrir()], { label: '📈 Outcome diario', resumen: odResumen() }));
   if (plataHL || grafAhora || (N.dato && N.dato.arb)) out.push(bloqueArbitrajeSoga());
   if (plataHL || grafAhora) out.push(bloqueEscalaObjetivos());
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
