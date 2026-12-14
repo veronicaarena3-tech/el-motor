@@ -2899,8 +2899,14 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   let fichas = 0; const sinPrecio = [], partesHL = [`USDC ${dos(saldo)}`];
   for (const b of spot.balances || []) {
     if (!b || b.coin === 'USDC' || !+b.total) continue;
-    const px = midsMem ? +midsMem[b.coin] : 0, nombreFicha = String(b.coin).slice(0, 10);
-    if (px > 0) { fichas += +b.total * px; partesHL.push(`${nombreFicha} ${dos(+b.total * px)}`); } else sinPrecio.push(nombreFicha);
+    // 14/12: las fichas de Outcome («+708550» en el saldo) tienen su precio en allMids como «#708550»; si su mercado ya cerró
+    // y la bolsa no pagó todavía (o el precio guardado es de antes de que existiera), van a lo que costaron. Antes no se
+    // sumaban: el par de MU (159 + 159 fichas) hizo ver −133 el domingo 13/12.
+    const outc = String(b.coin).startsWith('+'), clave = outc ? '#' + String(b.coin).slice(1) : b.coin;
+    const hayPx = !!midsMem && midsMem[clave] != null, px = hayPx ? +midsMem[clave] : 0, nombreFicha = String(b.coin).slice(0, 10);
+    if (px > 0 || (outc && hayPx && px === 0)) { fichas += +b.total * px; partesHL.push(`${nombreFicha} ${dos(+b.total * px)}`); }
+    else if (outc && +b.entryNtl > 0) { fichas += +b.entryNtl; partesHL.push(`${nombreFicha} ${dos(+b.entryNtl)}`); }
+    else sinPrecio.push(nombreFicha);
   }
   if (Math.abs(abierta) >= 0.005) partesHL.push(`incluye abierto ${usd(abierta).replace(' USD', '')}`);
   // Lo de Hyperliquid para los números de arriba (en cuenta unificada, USDC spot ya incluye lo abierto). Las comisiones de hoy salen de las llenadas.
