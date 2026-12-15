@@ -3020,14 +3020,20 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // no dice «Parado» por lo de Hyperliquid solo: desde el 14/12 cada programa de Hyperliquid cuenta sólo lo suyo (candado propio,
   // motor/topes-cuenta.mjs) y los topes de ella son de todo el motor; que la cuenta de Hyperliquid pase −108 o −27 no para nada.
   const fzT = frenoTotalDe(N.dato);
-  const sinFreno = (x, cuando) => `La página no recibe la cuenta del freno de los topes (la de todos los lugares). Hyperliquid solo va ${usd(x)} ${cuando}, pero los topes son de todo el motor y el freno del servidor los cuida solo, cada minuto. No hace falta hacer nada.`;
+  // 15/12 18:05 (ella mandó la captura de las 17:56, igual que la de las 13:41: «Sin el dato del freno» y «No te toca nada»): al
+  // volver a la página después de más de 30 minutos, el dato del freno guardado en el teléfono ya está viejo y la pregunta a la
+  // PC o al servidor tarda unos segundos (a las 17:56 contestó el servidor, con el freno, porque la PC no contestó en 2 s). En
+  // esos segundos el dato no falta: está llegando. Mientras la pregunta está en camino no hay cartel; al llegar la respuesta se
+  // pinta de nuevo (preguntarPC → pintar). Si termina sin el dato, el cartel sale como antes.
+  const frenoEnCamino = !!leerCanal() && preguntando;
+  const sinFreno =(x, cuando) => `La página no recibe la cuenta del freno de los topes (la de todos los lugares). Hyperliquid solo va ${usd(x)} ${cuando}, pero los topes son de todo el motor y el freno del servidor los cuida solo, cada minuto. No hace falta hacer nada.`;
   if (fzT && (fzT.ft || fzT.total <= -TOPE_TOTAL)) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `En total va ${todos(fzT.total)}. ${fzT.ft ? 'El freno de los topes dejó PARAR en todos los programas: no vuelven a operar hasta que lo decidas.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
   else if (fz && (fz.fd || fz.dia <= -topeDiaHoy())) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy va ${todos(fz.dia)}. ${fz.fd ? 'El freno de los topes los paró hasta mañana.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
-  else if (!fzT && totalCon <= -TOPE_TOTAL) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno(totalCon, 'en total'); }
-  else if (!fz && diaCon <= -TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno(diaCon, 'hoy'); }
+  else if (!fzT && !frenoEnCamino && totalCon <= -TOPE_TOTAL) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno(totalCon, 'en total'); }
+  else if (!fz && !frenoEnCamino && diaCon <= -TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno(diaCon, 'hoy'); }
   else if (posDeMas || demasiadas) { tipo = 'alto'; corto = 'Algo raro'; grande = 'Algo raro: el guardián actúa'; chico = 'Hay más posición u órdenes de lo permitido. El guardián las saca solo y avisa a Claude.'; }
   else if (fz && fz.dia <= -0.7 * topeDiaHoy()) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `Hoy va ${todos(fz.dia)}. Si llega a −${topeDiaHoy()} USD, el freno de los topes para todo solo.`; }
-  else if (!fz && diaCon <= -0.7 * TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `En Hyperliquid hoy va ${usd(diaCon)}. Si llega a −${TOPE_DIA_BASE} USD, para solo.`; }
+  else if (!fz && !frenoEnCamino && diaCon <= -0.7 * TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `En Hyperliquid hoy va ${usd(diaCon)}. Si llega a −${TOPE_DIA_BASE} USD, para solo.`; }
   else if (!nTotal && !nuestras.length && !otrosActivos.length) { tipo = 'nada'; corto = 'Sin operar'; grande = 'Todavía sin operar'; chico = 'La cuenta no tiene operaciones ni órdenes. Cuando el programa arranque, aparecen acá.'; }
   else if (pausa) { tipo = 'ok'; corto = 'En pausa'; grande = 'En pausa, sin plata en juego'; chico = `A las ${hora(ultFill.time)} cerró todo. Si fue el freno, vuelve a operar solo a las ${hora(ultFill.time + 30 * 60000)}. En Hyperliquid hoy va ${usd(diaCon)}.`; tranqui = true; }
   else if (!operando && !tam && otrosActivos.length) { tipo = 'ok'; corto = 'Operando'; grande = 'Operando'; chico = `Operando en ${otrosActivos.map((l) => l.n).join(', ')}. Hyperliquid está esperando sin plata en juego.`; tranqui = true; }
