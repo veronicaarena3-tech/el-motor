@@ -587,7 +587,9 @@ const TOPE_DIA_BASE = 27, TOPE_TOTAL = 108, POSICION_MAX = 605, ORDENES_MAX = 7;
 // 14/12 01:14 y 01:49: sólo el 14/12 (día de Buenos Aires) el tope del día del freno es −50 (motor/REGLA-topes-solos.txt); el 15 vuelve solo a −27.
 // Los candados propios de los programas de Hyperliquid siguen en −27 (TOPE_DIA_BASE).
 // 14/12 07:35: −75 el 14 y el 15/12 (etapa de plata de Outcome «dejar»); el 16 vuelve solo a −27.
-const TOPE_DIA = ['2026-12-14'].includes(new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)) ? 75 : TOPE_DIA_BASE;   // 08:41: sólo hoy
+// 15/12 00:00: se calcula en cada uso (antes una constante de cuando se abrió la página: abierta el 14, a las 00:00 del 15 seguía
+// diciendo «Tope −75»).
+const topeDiaHoy = () => (['2026-12-14'].includes(new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)) ? 75 : TOPE_DIA_BASE);   // 08:41: sólo hoy
 // 11/12/2026: la alarma de «más posición de lo permitido» no cuenta las cuatro patas del carry de SOXL/SOXS (motor/carry: tapadas,
 // hasta ~262 por pata con el escalón de 250); ellas tienen su propio techo. En la apertura de EE.UU. (09:29 a 09:37 de NY, días
 // hábiles) se suma lo que puede abrir la apertura (46 órdenes de hasta 100 USD).
@@ -1233,7 +1235,7 @@ function cuentas() {
   // «Quedan»: lo que falta para el tope total, todos los lugares sumados (con el freno, el suyo: con ese número frena). El tope de
   // hoy de Hyperliquid: el del día, salvo que lo que queda del tope total sea menos.
   const totalTope = fz ? fz.total : total, hoyTope = fz ? fz.dia : hoy;
-  const quedan = Math.max(0, TOPE_TOTAL + Math.min(0, totalTope)), maxHL = Math.max(0, Math.min(TOPE_DIA, Math.max(0, -plataHL.dia) + quedan));
+  const quedan = Math.max(0, TOPE_TOTAL + Math.min(0, totalTope)), maxHL = Math.max(0, Math.min(topeDiaHoy(), Math.max(0, -plataHL.dia) + quedan));
   return { n, ls, conX, caja, anotada, fee, feePor, sinContar, topes, hoy, total, hay, baseT, avisos, quedan, maxHL, fz, porCaja, enViaje, abierto, deCaja, totalTope, hoyTope };
 }
 // Un monto con su signo; el número no se parte y «USD» puede bajar al renglón siguiente (letra al doble en un teléfono chico).
@@ -1244,9 +1246,9 @@ function bloquePlata() {
   const abiertoHoy = abiertos.has('hoy');
   let progHoy = null;
   if (k.hoy != null) {
-    const pct = k.hoy >= 0 ? Math.min(100, Math.max(0, Math.round((k.hoy / OBJETIVO_DIA) * 100))) : Math.min(100, Math.max(0, Math.round((-k.hoy / TOPE_DIA) * 100)));
+    const pct = k.hoy >= 0 ? Math.min(100, Math.max(0, Math.round((k.hoy / OBJETIVO_DIA) * 100))) : Math.min(100, Math.max(0, Math.round((-k.hoy / topeDiaHoy()) * 100)));
     const cls = k.hoy >= 0 ? 'gana' : 'pierde';
-    const metaTxt = k.hoy >= OBJETIVO_DIA ? `Meta +${OBJETIVO_DIA} ✔` : k.hoy >= 0 ? `Meta +${OBJETIVO_DIA} USD` : `Tope −${TOPE_DIA} USD`;
+    const metaTxt = k.hoy >= OBJETIVO_DIA ? `Meta +${OBJETIVO_DIA} ✔` : k.hoy >= 0 ? `Meta +${OBJETIVO_DIA} USD` : `Tope −${topeDiaHoy()} USD`;
     progHoy = el('div', { class: 'progreso-wrap' },
       el('div', { class: 'progreso-pista', 'aria-hidden': 'true' }, el('div', { class: 'progreso-lleno ' + cls, style: `width:${pct}%` })),
       el('div', { class: 'progreso-pie' }, el('span', {}, metaTxt), el('span', { class: 'ver-dia' }, abiertoHoy ? '▴' : '▾')));
@@ -2398,7 +2400,7 @@ function pintarMas() {
   if (deLugares.length) pliegues.push(...pliegue('lugares', 'Cada lugar', 'detalle de cada lugar', () => [grupo(deLugares)], { label: 'Plataformas', resumen: conY(['Hyperliquid', ...ls.map((l) => l.n)]) }));
   const partes = [L.motor, L.pc, L.claude].filter((x) => x && x.titulo);
   // 11/12 12:40, ella: «menos texto en todo el motor en el celu, titulos y numeros»: renglones cortos (antes, párrafos).
-  const como = [`Topes: −${TOPE_DIA} por día · −${TOPE_TOTAL} total`, 'Día: 0 a 24 h (Buenos Aires)', 'Se actualiza: Hyperliquid cada 1 min · otros cada 3 min', ...(ultimoBien ? [`Actualizado a las ${hora(ultimoBien)}`] : [])];
+  const como = [`Topes: −${topeDiaHoy()} por día · −${TOPE_TOTAL} total`, 'Día: 0 a 24 h (Buenos Aires)', 'Se actualiza: Hyperliquid cada 1 min · otros cada 3 min', ...(ultimoBien ? [`Actualizado a las ${hora(ultimoBien)}`] : [])];
   if (CARA.puede !== false) como.push('Cara: frena a quien tenga el celu desbloqueado · no cifra · no reemplaza tu enlace secreto');
   pliegues.push(...pliegue('como', 'Cómo funciona', 'cómo funciona y estado técnico', () => [el('div', { class: 'tarjeta nov' }, ...como.map((t) => el('p', {}, t))),
     ...(partes.length ? [el('div', { class: 'tarjeta nov partes', style: 'margin-top:8px' }, ...partes.map((x) => el('p', {}, el('b', {}, x.titulo))))] : [])], { label: 'Ayuda y estado' }));
@@ -2488,6 +2490,17 @@ function frenoDe(n) {
   const t = f[3] * 1000;
   if (Date.now() - t > FRENO_FRESCO_MS || t - Date.now() > 5 * 60000 || diaDe(t) !== diaDe(Date.now())) return null;
   return { op: f[0], dia: f[1], total: f[2], t, fd: !!((f[4] | 0) & 1), ft: !!((f[4] | 0) & 2) };
+}
+// 15/12 00:00 (ella mandó la captura: «Parado: tocó el tope total · Hyperliquid perdió 111,45 USD en total», sin que nada
+// parara): a las 00:00 el último dato del freno es de ayer y frenoDe lo descarta, y la página caía a contar Hyperliquid solo, que
+// desde el 14/12 pasa los −108 aunque el motor entero esté lejos (PopDEX y Lighter ganan). EL TOTAL NO EMPIEZA DE NUEVO A LAS
+// 00:00: para el tope total vale el dato fresco del freno aunque sea de ayer. El «hoy», sí, sólo con un dato de hoy.
+function frenoTotalDe(n) {
+  const f = n && Array.isArray(n.fr) ? n.fr : null;
+  if (!f || f.length < 4 || ![0, 1, 2].every((i) => typeof f[i] === 'number' && Number.isFinite(f[i])) || !(f[3] > 0)) return null;
+  const t = f[3] * 1000;
+  if (Date.now() - t > FRENO_FRESCO_MS || t - Date.now() > 5 * 60000) return null;
+  return { total: f[2], t, ft: !!((f[4] | 0) & 2) };
 }
 function frenoDeHoy(n) {
   const f = n && Array.isArray(n.fr) ? n.fr : null;
@@ -2930,12 +2943,17 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   const fz = frenoDe(N.dato), todos = (x) => `${usd(x)} con lo que operan los programas, en todos los lugares`;
   const otrosActivos = lugaresDe(N.dato).filter((l) => (l.op || []).some((o) => o.corre && !o.quieto && (o.usd > 0 || (l.x && l.x.pos))));
   let tipo, corto, grande, chico, tranqui = false;
-  if (fz && (fz.ft || fz.total <= -TOPE_TOTAL)) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `En total va ${todos(fz.total)}. ${fz.ft ? 'El freno de los topes dejó PARAR en todos los programas: no vuelven a operar hasta que lo decidas.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
-  else if (fz && (fz.fd || fz.dia <= -TOPE_DIA)) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy va ${todos(fz.dia)}. ${fz.fd ? 'El freno de los topes los paró hasta mañana.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
-  else if (!fz && totalCon <= -TOPE_TOTAL) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `Hyperliquid perdió ${plano(-totalCon)} en total. El programa paró solo y no vuelve a operar hasta que lo decidas. No hace falta hacer nada.`; }
-  else if (!fz && diaCon <= -TOPE_DIA_BASE) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy Hyperliquid perdió ${plano(-diaCon)}. El programa frena solo hasta mañana. No hace falta hacer nada.`; }
+  // 15/12 00:00: el tope total, con el dato fresco del freno aunque sea de ayer (frenoTotalDe). Y SIN dato del freno, la página ya
+  // no dice «Parado» por lo de Hyperliquid solo: desde el 14/12 cada programa de Hyperliquid cuenta sólo lo suyo (candado propio,
+  // motor/topes-cuenta.mjs) y los topes de ella son de todo el motor; que la cuenta de Hyperliquid pase −108 o −27 no para nada.
+  const fzT = frenoTotalDe(N.dato);
+  const sinFreno = (x, cuando) => `La página no recibe la cuenta del freno de los topes (la de todos los lugares). Hyperliquid solo va ${usd(x)} ${cuando}, pero los topes son de todo el motor y el freno del servidor los cuida solo, cada minuto. No hace falta hacer nada.`;
+  if (fzT && (fzT.ft || fzT.total <= -TOPE_TOTAL)) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `En total va ${todos(fzT.total)}. ${fzT.ft ? 'El freno de los topes dejó PARAR en todos los programas: no vuelven a operar hasta que lo decidas.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
+  else if (fz && (fz.fd || fz.dia <= -topeDiaHoy())) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy va ${todos(fz.dia)}. ${fz.fd ? 'El freno de los topes los paró hasta mañana.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
+  else if (!fzT && totalCon <= -TOPE_TOTAL) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno(totalCon, 'en total'); }
+  else if (!fz && diaCon <= -TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno(diaCon, 'hoy'); }
   else if (posDeMas || demasiadas) { tipo = 'alto'; corto = 'Algo raro'; grande = 'Algo raro: el guardián actúa'; chico = 'Hay más posición u órdenes de lo permitido. El guardián las saca solo y avisa a Claude.'; }
-  else if (fz && fz.dia <= -0.7 * TOPE_DIA) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `Hoy va ${todos(fz.dia)}. Si llega a −${TOPE_DIA} USD, el freno de los topes para todo solo.`; }
+  else if (fz && fz.dia <= -0.7 * topeDiaHoy()) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `Hoy va ${todos(fz.dia)}. Si llega a −${topeDiaHoy()} USD, el freno de los topes para todo solo.`; }
   else if (!fz && diaCon <= -0.7 * TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `En Hyperliquid hoy va ${usd(diaCon)}. Si llega a −${TOPE_DIA_BASE} USD, para solo.`; }
   else if (!nTotal && !nuestras.length && !otrosActivos.length) { tipo = 'nada'; corto = 'Sin operar'; grande = 'Todavía sin operar'; chico = 'La cuenta no tiene operaciones ni órdenes. Cuando el programa arranque, aparecen acá.'; }
   else if (pausa) { tipo = 'ok'; corto = 'En pausa'; grande = 'En pausa, sin plata en juego'; chico = `A las ${hora(ultFill.time)} cerró todo. Si fue el freno, vuelve a operar solo a las ${hora(ultFill.time + 30 * 60000)}. En Hyperliquid hoy va ${usd(diaCon)}.`; tranqui = true; }
