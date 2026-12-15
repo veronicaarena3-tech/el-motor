@@ -3026,7 +3026,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // esos segundos el dato no falta: está llegando. Mientras la pregunta está en camino no hay cartel; al llegar la respuesta se
   // pinta de nuevo (preguntarPC → pintar). Si termina sin el dato, el cartel sale como antes.
   const frenoEnCamino = !!leerCanal() && preguntando;
-  const sinFreno =(x, cuando) => `La página no recibe la cuenta del freno de los topes (la de todos los lugares). Hyperliquid solo va ${usd(x)} ${cuando}, pero los topes son de todo el motor y el freno del servidor los cuida solo, cada minuto. No hace falta hacer nada.`;
+  const sinFreno = (x, cuando) => `La página no recibe la cuenta del freno de los topes (la de todos los lugares). Hyperliquid solo va ${usd(x)} ${cuando}, pero los topes son de todo el motor y el freno del servidor los cuida solo, cada minuto. No hace falta hacer nada.`;
   if (fzT && (fzT.ft || fzT.total <= -TOPE_TOTAL)) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `En total va ${todos(fzT.total)}. ${fzT.ft ? 'El freno de los topes dejó PARAR en todos los programas: no vuelven a operar hasta que lo decidas.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
   else if (fz && (fz.fd || fz.dia <= -topeDiaHoy())) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy va ${todos(fz.dia)}. ${fz.fd ? 'El freno de los topes los paró hasta mañana.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
   else if (!fzT && !frenoEnCamino && totalCon <= -TOPE_TOTAL) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno(totalCon, 'en total'); }
