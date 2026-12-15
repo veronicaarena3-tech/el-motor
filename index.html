@@ -128,6 +128,9 @@ button.kpi-btn .kpi-head { display: flex; justify-content: space-between; align-
 .est-ok { background: var(--verde-fondo); color: var(--verde); border-color: var(--verde); }
 .est-pos { background: var(--ambar-fondo); color: var(--ambar); border-color: var(--ambar); }
 .est-err { background: var(--rojo-fondo); color: var(--rojo); border-color: var(--rojo); }
+.est-q { background: transparent; color: var(--suave); border-color: var(--suave); }   /* 15/12: en pausa, sin órdenes, parada */
+/* 15/12: «📈 Outcome toca», un renglón por copia (como los de «En vivo») */
+.otc p.chica { margin: 8px 2px 0; color: var(--suave); line-height: 1.35; }
 ul.ops li.borde-pop { border-left: 5px solid var(--lug-pop-fg); }
 ul.ops li.borde-hib { border-left: 5px solid var(--lug-hib-fg); }
 ul.ops li.borde-lt { border-left: 5px solid var(--lug-lt-fg); }
@@ -1971,9 +1974,77 @@ function odResumen() {
   if (!OD.t) return '';
   return OD.activos.size ? `operando ${OD.activos.size} ${OD.activos.size === 1 ? 'mercado' : 'mercados'}` : 'sin órdenes ahora';
 }
+// ---------- «📈 OUTCOME TOCA» (15/12/2026) ----------
+// Ella, 15/12: «como lo veo en el motor?» y «ponelo como un item debajo de outcome diario». Las copias de Outcome «toca» corren
+// en el servidor 1, una con cuenta aparte (que la página no lee). Las cuenta el servidor (control-nube, «toca <seña>», como
+// «agenda»): { v: 1, t, c: [{ n nombre, k corto, e estado, usd por orden, op operaciones de hoy, hoy, pr premio de hoy?, ay
+// ayer con premio?, m mercados }] }. Se pide al abrir la página; con el desplegable abierto y a la vista, cada 3 minutos (al
+// minuto si no contestó) y en el momento al abrirlo; cerrado, cada 15 (para su línea). Se guarda la última respuesta. Con «m»,
+// las órdenes y operaciones «#…» de la cuenta principal llevan el nombre de su copia. No usa el cupo de preguntas solas de la PC.
+const CLAVE_OTC = 'otc1', OTC_ABIERTO_MS = 3 * 60000, OTC_CERRADO_MS = 15 * 60000, OTC_REINTENTO_MS = 60000;
+const OTC = { dato: null, recibido: 0, pidiendo: false, pedido: 0, sinRespuesta: false, cargado: false, abierto: false, merc: new Map() };
+const otcBien = (r) => !!r && typeof r === 'object' && r.v === 1 && Array.isArray(r.c) && r.c.every((c) => c && typeof c === 'object' && typeof c.n === 'string' && typeof c.e === 'string');
+function otcPoner(r, t) {
+  OTC.dato = r; OTC.recibido = t; OTC.merc = new Map();
+  for (const c of r.c) for (const id of Array.isArray(c.m) ? c.m : []) OTC.merc.set(Number(id), String(c.k || c.n));
+}
+function otcCargar() {
+  if (OTC.cargado) return; OTC.cargado = true;
+  try { const g = JSON.parse(localStorage.getItem(CLAVE_OTC) || 'null'); if (g && g.t > 0 && otcBien(g.r)) otcPoner(g.r, g.t); } catch { /* nada guardado */ }
+}
+async function pedirOtc() {
+  const canal = leerCanal(); if (!canal || OTC.pidiendo || CARA.cerrada) return;
+  OTC.pidiendo = true; OTC.pedido = Date.now();
+  const id = sena(); let r = null;
+  try { const baseUsada = await publicar(canal, 'toca ' + id); r = await esperarRespuesta(canal, 'toca', id, 20, baseUsada); } catch { /* sin señal */ }
+  OTC.pidiendo = false;
+  if (otcBien(r)) { otcPoner(r, Date.now()); OTC.sinRespuesta = false; try { localStorage.setItem(CLAVE_OTC, JSON.stringify({ t: OTC.recibido, r })); } catch { /* sin lugar */ } }
+  else OTC.sinRespuesta = true;
+  pintarNovedades();
+}
+function mirarOtc() {
+  otcCargar();
+  const abierto = tabActiva === 'hoy' && abiertos.has('outcometoca'), recien = abierto && !OTC.abierto; OTC.abierto = abierto;
+  if (!leerCanal() || OTC.pidiendo || CARA.cerrada || document.hidden) return;
+  if (Date.now() - canalLleno < CANAL_LLENO_MS && !recien) return;   // el canal lleno: sólo si ella lo abre
+  const espera = abierto ? (OTC.sinRespuesta ? OTC_REINTENTO_MS : OTC_ABIERTO_MS) : OTC_CERRADO_MS;
+  if (Date.now() - OTC.pedido > espera || (recien && Date.now() - OTC.recibido > 60000 && Date.now() - OTC.pedido > 20000)) pedirOtc();
+}
+// El nombre de la copia para un mercado «#…» de la cuenta principal (largo para «En vivo», corto para «Últimas operaciones»).
+function etiquetaOtc(m, corto = false) {
+  const s = String(m); if (!s.startsWith('#')) return '';
+  otcCargar();
+  const k = OTC.merc.get(Math.floor(Number(s.slice(1)) / 10));
+  return k ? (corto ? 'Toca · ' : 'Outcome toca · ') + k : '';
+}
+const otcCls = (e) => (/^Activa/.test(e) ? 'est-ok' : /^Frenad/.test(e) ? 'est-err' : 'est-q');
+function bloqueOtc() {
+  otcCargar();
+  const d = OTC.dato;
+  if (!d) return el('p', { class: 'chica' }, OTC.sinRespuesta ? 'El servidor no contestó. Pruebo de nuevo en un minuto.' : 'Preguntándole al servidor…');
+  if (!d.c.length) return el('p', { class: 'chica' }, 'Hoy no corre ninguna copia.');
+  const filas = d.c.map((c) => {
+    const hoy = Number(c.hoy) || 0, op = Number(c.op) || 0, [est, ...porque] = c.e.split(': ');   // «Sin órdenes: su mercado…»: el porqué va abajo
+    const mas = [porque.length ? mayus(porque.join(': ')) : '', `${cifra(Number(c.usd) || 0)} USD por orden`, `${op} ${op === 1 ? 'operación' : 'operaciones'} hoy`, c.pr > 0 ? `premio de hoy ${usd(+c.pr)}` : '', Number.isFinite(c.ay) ? `ayer ${usd(c.ay)} con premio` : ''];
+    return el('li', { class: 'activo' },
+      el('span', { class: 'que' }, el('b', {}, c.n), ' ', el('span', { class: 'badge-est ' + otcCls(est) }, est)),
+      el('span', { class: 'res ' + (hoy >= 0.005 ? 'gana' : hoy <= -0.005 ? 'pierde' : '') }, usd(hoy)),
+      el('span', { class: 'mas' }, mas.filter(Boolean).join(' · ')));
+  });
+  const viejo = Date.now() - OTC.recibido > 10 * 60000 ? ` Datos ${hace(OTC.recibido)}.` : '';
+  return el('div', { class: 'otc' }, el('ul', { class: 'ops mercados' }, ...filas), el('p', { class: 'chica' }, 'El número es lo de hoy, sin el premio (llega al otro día). El día va de 21:00 a 21:00.' + viejo));
+}
+function resumenOtc() {
+  const d = OTC.dato; if (!d) return '';
+  const vivas = d.c.filter((c) => c.e !== 'Parada'), act = vivas.filter((c) => /^Activa/.test(c.e)).length;
+  if (act) return `operando ${act} de ${vivas.length}`;
+  if (vivas.length && vivas.every((c) => /^En pausa/.test(c.e))) return vivas[0].e.toLowerCase();
+  return vivas.length ? 'sin órdenes ahora' : 'ninguna corre';
+}
 function pintarHoyExtras() {
   const out = [];
   mirarAgenda();   // (11/12) trae también las tendencias
+  mirarOtc();      // (15/12) las copias de Outcome «toca»
   // 11/12 12:30, ella: «necesito que en vivo esté debajo de últimas operaciones»: «En vivo» va primero, pegado a las operaciones.
   if (vivoInfo.hay || mercadosEl.childElementCount > 0) {
     const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
@@ -1981,6 +2052,8 @@ function pintarHoyExtras() {
   }
   // 13/12: Outcome diario (opera con plata desde las 16:57): el gráfico del precio justo, debajo de «En vivo»
   out.push(...pliegue('outcome', 'Outcome diario', 'Outcome diario', () => [odAbrir()], { label: '📈 Outcome diario', resumen: odResumen() }));
+  // 15/12, ella: «ponelo como un item debajo de outcome diario»: las copias de Outcome «toca», una por renglón
+  out.push(...pliegue('outcometoca', 'Outcome toca', 'Outcome toca', () => [bloqueOtc()], { label: '📈 Outcome toca', resumen: resumenOtc() }));
   if (plataHL || grafAhora || (N.dato && N.dato.arb)) out.push(bloqueArbitrajeSoga());
   if (plataHL || grafAhora) out.push(bloqueEscalaObjetivos());
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
@@ -2299,7 +2372,7 @@ function pintarMercados() {
       if (deCuanto) mas.push(`${cifra(deCuanto)} USD c/u`);   // 11/12 12:40: números
       mas.push(h ? `${h.n} op. · ${hora(h.ult)}` : '0 op.');
       if (h) mas.push(usd(h.g));
-      filas.push({ m, lugar: 'Hyperliquid', mercado: m, que, cuando, activo, mas: mas.join(' · ') });
+      filas.push({ m, lugar: 'Hyperliquid', mercado: etiquetaOtc(m) || m, que, cuando, activo, mas: mas.join(' · ') });   // 15/12: «#665671» → «Outcome toca · BTC»
     }
   }
   // Extended, Hibachi, Reya…: lo que dice la PC de sus programas (n.camino.opera, n.lugares[].op) y de cada cuenta (n.ext,
@@ -3021,7 +3094,7 @@ function opsCerradas() {
   for (const f of ultMem) if (cierraHL(f)) {
     const mUsd = Math.abs(Number(f.px) * Number(f.sz));
     const s = f.side === 'B' ? 1 : f.side === 'A' ? -1 : 0;
-    out.push({ time: f.time, lugar: 'Hyperliquid', m: String(f.coin).split(':').pop().slice(0, 14), s, neto: netoDe(f), usd: Number.isFinite(mUsd) && mUsd > 0 ? mUsd : 0 });
+    out.push({ time: f.time, lugar: 'Hyperliquid', m: etiquetaOtc(String(f.coin).split(':').pop(), true) || String(f.coin).split(':').pop().slice(0, 14), s, neto: netoDe(f), usd: Number.isFinite(mUsd) && mUsd > 0 ? mUsd : 0 });
   }
   const d = OPS.dato, desde = d ? d.t * 1000 : 0;
   if (d) for (const x of d.o) {
@@ -3438,6 +3511,7 @@ function refrescar(motivo) {
 function alDia() {
   pintarFresco();
   if (document.hidden || CARA.cerrada) return;
+  mirarOtc();   // 15/12: «📈 Outcome toca» abierto, cada 3 minutos
   const c = leerCuenta(); if (!c) return;
   if (Date.now() - ultimoIntento > CADA_MS + 20000 && Date.now() >= esperaHasta) actualizar(c);
   if (leerCanal() && (!preguntando || Date.now() - preguntaDesde > 40000) && Date.now() - C.cuando >= PC_CADA_MS && autoQueda()) { contarAuto(); preguntarPC('reloj'); }
