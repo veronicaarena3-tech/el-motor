@@ -241,6 +241,7 @@ ul.mercados li + li.plegado { border-top: 1px solid var(--borde); }
 .plata ul.ops li.suma { font-weight: 700; }
 .plata ul.ops .que { color: var(--texto); }
 .plata ul.ops .que .gris, .donde ul.ops .que .gris { display: block; font-size: var(--f15); color: var(--suave); font-weight: 400; }
+.donde h4.sub-mov { margin: 18px 0 6px; font-size: var(--f15); font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
 .donde ul.ops .que { font-weight: 600; font-size: var(--f17); } .donde ul.ops .res { font-weight: 700; font-size: var(--f17); }
 .pie { font-size: var(--f17); color: var(--suave); margin-top: 16px; }   /* son frases: 17 (regla de diseño 5, 26/11) */
 .pie p { margin: 6px 0; }
@@ -2074,14 +2075,19 @@ function bloqueDonde() {
   // 16/12 19:00, ella: «Otros movimientos que especifique de dónde»: un renglón por lugar (lo que cambió su plata menos lo que
   // explican sus operaciones), lo que entró de afuera hoy y, si queda algo, «Sin saber de dónde».
   const mov = x.demas != null ? movimientosPorLugar(k, x) : null, gris = mov && mov.viejo ? `dato de ${hora(mov.viejo)}` : '';
+  // 16/12 20:45, ella: «Se lee poco claro y poco profesional»: los movimientos van en su propia lista, con el lugar como título
+  // y una descripción corta; una salida y una entrada parecidas se muestran como transferencia entre las dos cuentas.
+  const movs = el('ul', { class: 'ops' });
   if (mov) {
-    for (const [lugar, v] of mov.filas) lista.append(fila('Movimiento · ' + lugar, queMovio(lugar, v, mov.conOps.has(lugar)) + (gris ? ' · ' + gris : ''), v));
-    if (Math.abs(mov.afuera) >= 0.5) lista.append(fila('Plata que trajiste hoy', 'no es ganancia: se descuenta', -mov.afuera));
-    if (Math.abs(mov.resto) >= 0.5) lista.append(fila('Sin saber de dónde', 'lecturas de distinta hora o algo sin anotar', mov.resto));
-  } else if (x.demas != null && Math.abs(x.demas) >= 0.5) lista.append(fila('Sin saber de dónde', 'falta el dato por lugar', x.demas));
+    const par = parearMovimientos(mov.filas);
+    for (const [lugar, v] of mov.filas) movs.append(fila(lugar, (par.get(lugar) || queMovio(lugar, v, mov.conOps.has(lugar))) + (gris ? ' · ' + gris : ''), v));
+    if (Math.abs(mov.afuera) >= 0.5) movs.append(fila('Depósito de hoy', 'Plata nueva: no es ganancia', -mov.afuera));
+    if (Math.abs(mov.resto) >= 0.5) movs.append(fila('Diferencia sin identificar', 'Lecturas tomadas a distinta hora', mov.resto));
+  } else if (x.demas != null && Math.abs(x.demas) >= 0.5) movs.append(fila('Diferencia sin identificar', 'Falta el detalle por cuenta', x.demas));
   const caja = el('section', { class: 'tarjeta donde', 'aria-label': 'De dónde viene' }, el('h3', {}, 'De dónde viene'));
-  if (!lista.childElementCount) caja.append(el('p', { class: 'chica' }, !leerCanal() ? 'Sólo se ve Hyperliquid: todavía sin operaciones hoy.' : !DIA.dato && (DIA.pidiendo || !DIA.pedido) ? 'Buscando…' : 'Todavía nada hoy.'));
+  if (!lista.childElementCount && !movs.childElementCount) caja.append(el('p', { class: 'chica' }, !leerCanal() ? 'Sólo se ve Hyperliquid: todavía sin operaciones hoy.' : !DIA.dato && (DIA.pidiendo || !DIA.pedido) ? 'Buscando…' : 'Todavía nada hoy.'));
   else caja.append(lista);
+  if (movs.childElementCount) caja.append(el('h4', { class: 'sub-mov' }, 'Movimientos de plata'), movs);
   if (DIA.recibido && Date.now() - DIA.recibido > 10 * 60000) caja.append(el('p', { class: 'chica' }, `Por mercado: dato de ${cuandoEs(DIA.recibido)}`));
   return caja;
 }
@@ -2153,10 +2159,21 @@ function bloqueAhora(fs) {
   return el('div', { class: 'otc' }, el('ul', { class: 'ops mercados' }, ...filas));
 }
 function queMovio(lugar, v, conOps) {
-  if (/^Billetera/.test(lugar)) return v > 0 ? 'llegó plata a tu billetera' : 'salió plata de tu billetera';
-  if (Math.abs(v) < 5) return 'comisiones, financiación o lecturas de distinta hora';
-  if (!conOps && /TxFlow|Outcome/.test(lugar)) return v > 0 ? 'entró plata o ganó (sin detalle por mercado)' : 'salió plata o perdió (sin detalle por mercado)';
-  return v > 0 ? 'entró plata: un paso, un premio o un depósito' : 'salió plata: un retiro o un paso a otro lugar';
+  if (/^Billetera/.test(lugar)) return v > 0 ? 'Ingreso a tu billetera' : 'Salida de tu billetera';
+  if (Math.abs(v) < 5) return 'Comisiones y financiación';
+  if (!conOps && /TxFlow|Outcome/.test(lugar)) return 'Resultado del día, sin detalle por mercado';
+  return v > 0 ? 'Ingreso: depósito, premio o transferencia' : 'Retiro o transferencia';
+}
+// Una salida y una entrada de tamaño parecido (hasta 15 % o 1 USD de diferencia) son la misma plata pasando de una cuenta a otra.
+function parearMovimientos(filas) {
+  const out = new Map(), usados = new Set();
+  for (const [a, va] of filas) {
+    if (va > -5 || usados.has(a)) continue;
+    let mejor = null;
+    for (const [b, vb] of filas) if (vb >= 5 && !usados.has(b) && Math.abs(va + vb) <= Math.max(1, 0.15 * Math.abs(va)) && (!mejor || Math.abs(va + vb) < Math.abs(va + mejor[1]))) mejor = [b, vb];
+    if (mejor) { usados.add(a); usados.add(mejor[0]); out.set(a, 'Transferencia a ' + mejor[0]); out.set(mejor[0], 'Transferencia desde ' + a); }
+  }
+  return out;
 }
 // «Ver la plata por lugar»: lo que vale hoy cada lugar, lo que hay en total, lo que entró de afuera y la diferencia.
 function listaPlata(k) {
