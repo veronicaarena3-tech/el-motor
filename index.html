@@ -2046,10 +2046,67 @@ function resumenOtc() {
   if (vivas.length && vivas.every((c) => /^En pausa/.test(c.e))) return vivas[0].e.toLowerCase();
   return vivas.length ? 'sin órdenes ahora' : 'ninguna corre';
 }
+// ---------- «🔁 TXFLOW» (16/12/2026) ----------
+// El robot «sólo dejar» de TxFlow corre en motor2 (motor/REGLA-txflow.txt). Lo cuenta el servidor (control-nube, «txflow
+// <seña>», como «toca»): { v: 1, t, e 'Opera' | 'Parando' | 'Parado' | 'Sin datos', por? por qué paró (o un aviso), neto USD
+// reales desde que arrancó, ll llenadas, ph llenadas por hora, d arranque (s), mc mercados, ap? cortados, ab? abiertas con el
+// robot parado }. Se pide como «Outcome toca»: al abrir la página, cada 3 min con el desplegable abierto, cada 15 cerrado.
+const CLAVE_TXF = 'txf1';
+const TXF = { dato: null, recibido: 0, pidiendo: false, pedido: 0, sinRespuesta: false, cargado: false, abierto: false };
+const txfBien = (r) => !!r && typeof r === 'object' && r.v === 1 && typeof r.e === 'string' && r.e !== '';
+function txfCargar() {
+  if (TXF.cargado) return; TXF.cargado = true;
+  try { const g = JSON.parse(localStorage.getItem(CLAVE_TXF) || 'null'); if (g && g.t > 0 && txfBien(g.r)) { TXF.dato = g.r; TXF.recibido = g.t; } } catch { /* nada guardado */ }
+}
+async function pedirTxf() {
+  const canal = leerCanal(); if (!canal || TXF.pidiendo || CARA.cerrada) return;
+  TXF.pidiendo = true; TXF.pedido = Date.now();
+  const id = sena(); let r = null;
+  try { const baseUsada = await publicar(canal, 'txflow ' + id); r = await esperarRespuesta(canal, 'txflow', id, 20, baseUsada); } catch { /* sin señal */ }
+  TXF.pidiendo = false;
+  if (txfBien(r)) { TXF.dato = r; TXF.recibido = Date.now(); TXF.sinRespuesta = false; try { localStorage.setItem(CLAVE_TXF, JSON.stringify({ t: TXF.recibido, r })); } catch { /* sin lugar */ } }
+  else TXF.sinRespuesta = true;
+  pintarNovedades();
+}
+function mirarTxf() {
+  txfCargar();
+  const abierto = tabActiva === 'hoy' && abiertos.has('txflow'), recien = abierto && !TXF.abierto; TXF.abierto = abierto;
+  if (!leerCanal() || TXF.pidiendo || CARA.cerrada || document.hidden) return;
+  if (Date.now() - canalLleno < CANAL_LLENO_MS && !recien) return;   // el canal lleno: sólo si ella lo abre
+  const espera = abierto ? (TXF.sinRespuesta ? OTC_REINTENTO_MS : OTC_ABIERTO_MS) : OTC_CERRADO_MS;
+  if (Date.now() - TXF.pedido > espera || (recien && Date.now() - TXF.recibido > 60000 && Date.now() - TXF.pedido > 20000)) pedirTxf();
+}
+const txfCls = (e) => (e === 'Opera' ? 'est-ok' : e === 'Parado' || e === 'Parando' ? 'est-err' : 'est-q');
+function bloqueTxf() {
+  txfCargar();
+  const d = TXF.dato;
+  if (!d) return el('p', { class: 'chica' }, TXF.sinRespuesta ? 'El servidor no contestó. Pruebo de nuevo en un minuto.' : 'Preguntándole al servidor…');
+  if (d.e === 'Sin datos') return el('p', { class: 'chica' }, 'El robot todavía no escribió nada.');
+  const neto = Number(d.neto) || 0, ll = Number(d.ll) || 0, ap = Array.isArray(d.ap) ? d.ap : [];
+  const mas = [
+    typeof d.por === 'string' && d.por ? d.por : '',
+    `${ll} ${ll === 1 ? 'llenada' : 'llenadas'}${Number.isFinite(d.ph) ? ` · ${d.ph} por hora` : ''}`,
+    d.d > 0 ? `desde ${cuandoEs(d.d * 1000)}` : '',
+    ap.length ? `${ap.length === 1 ? 'cortado' : 'cortados'}: ${ap.join(', ')}` : '',
+    d.ab > 0 ? `⚠ quedan ${d.ab} cosas abiertas` : '',
+  ];
+  const fila = el('li', { class: 'activo' },
+    el('span', { class: 'que' }, el('b', {}, 'TxFlow'), ' ', el('span', { class: 'badge-est ' + txfCls(d.e) }, d.e)),
+    el('span', { class: 'res ' + (neto >= 0.005 ? 'gana' : neto <= -0.005 ? 'pierde' : '') }, usd(neto)),
+    el('span', { class: 'mas' }, mas.filter(Boolean).join(' · ')));
+  const viejo = Date.now() - TXF.recibido > 10 * 60000 ? ` Datos ${hace(TXF.recibido)}.` : '';
+  return el('div', { class: 'otc' }, el('ul', { class: 'ops mercados' }, fila), el('p', { class: 'chica' }, 'El número es lo ganado desde que arrancó, con lo abierto contado.' + viejo));
+}
+function resumenTxf() {
+  const d = TXF.dato; if (!d || d.e === 'Sin datos') return '';
+  if (d.e === 'Opera') return 'opera · ' + usd(Number(d.neto) || 0);
+  return (d.e === 'Parando' ? 'parando' : 'parado') + (d.por ? ': ' + d.por.split(':')[0].toLowerCase() : '');
+}
 function pintarHoyExtras() {
   const out = [];
   mirarAgenda();   // (11/12) trae también las tendencias
   mirarOtc();      // (15/12) las copias de Outcome «toca»
+  mirarTxf();      // (16/12) el robot de TxFlow
   // 11/12 12:30, ella: «necesito que en vivo esté debajo de últimas operaciones»: «En vivo» va primero, pegado a las operaciones.
   if (vivoInfo.hay || mercadosEl.childElementCount > 0) {
     const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
@@ -2059,6 +2116,8 @@ function pintarHoyExtras() {
   out.push(...pliegue('outcome', 'Outcome diario', 'Outcome diario', () => [odAbrir()], { label: '📈 Outcome diario', resumen: odResumen() }));
   // 15/12, ella: «ponelo como un item debajo de outcome diario»: las copias de Outcome «toca», una por renglón
   out.push(...pliegue('outcometoca', 'Outcome toca', 'Outcome toca', () => [bloqueOtc()], { label: '📈 Outcome toca', resumen: resumenOtc() }));
+  // 16/12: el robot de TxFlow (motor2), debajo de Outcome toca
+  out.push(...pliegue('txflow', 'TxFlow', 'TxFlow', () => [bloqueTxf()], { label: '🔁 TxFlow', resumen: resumenTxf() }));
   if (plataHL || grafAhora || (N.dato && N.dato.arb)) out.push(bloqueArbitrajeSoga());
   if (plataHL || grafAhora) out.push(bloqueEscalaObjetivos());
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
