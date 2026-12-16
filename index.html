@@ -240,7 +240,8 @@ ul.mercados li + li.plegado { border-top: 1px solid var(--borde); }
 .plata ul.ops li { padding: 8px 0; font-size: var(--f17); }
 .plata ul.ops li.suma { font-weight: 700; }
 .plata ul.ops .que { color: var(--texto); }
-.plata ul.ops .que .gris { display: block; font-size: var(--f15); color: var(--suave); font-weight: 400; }
+.plata ul.ops .que .gris, .donde ul.ops .que .gris { display: block; font-size: var(--f15); color: var(--suave); font-weight: 400; }
+.donde ul.ops .que { font-weight: 600; font-size: var(--f17); } .donde ul.ops .res { font-weight: 700; font-size: var(--f17); }
 .pie { font-size: var(--f17); color: var(--suave); margin-top: 16px; }   /* son frases: 17 (regla de diseño 5, 26/11) */
 .pie p { margin: 6px 0; }
 form.cuenta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 16px; }
@@ -704,6 +705,7 @@ function irTab(cual) {
     if (act) pan.removeAttribute('hidden'); else pan.setAttribute('hidden', '');
   }
   if (tabActiva === 'agenda') pintarAgenda();
+  if (tabActiva === 'mas') pintarNovedades();   // 16/12: Outcome y TxFlow viven en «Más»
 }
 for (const [id, btn] of [['hoy', tabHoyBtn], ['agenda', tabAgendaBtn], ['mas', tabMasBtn]]) btn.addEventListener('click', () => irTab(id));
 const L = { motor: null, pc: null, claude: null };   // cada una: { tipo, corto, titulo, texto: [], atencion }
@@ -1056,7 +1058,8 @@ function plieguesNuevos(n) {
   if (p && typeof p === 'object' && p.n > 0) out.push(...pliegue('papel', 'En prueba, sin plata', 'lo que está en prueba, sin plata', () => [tarjetaPapel(p)], { resumen: `${p.n} ${p.n === 1 ? 'combinación' : 'combinaciones'}, en papel` }));
   return out;
 }
-const tocaArriba = el('div', {}), tocaAbajo = el('div', {}), plataEl = el('div', {}), hoyExtrasEl = el('div', { class: 'pliegues hoy-extras' });
+const tocaArriba = el('div', {}), tocaAbajo = el('div', {}), plataEl = el('div', {}), hoyExtrasEl = el('div', { class: 'hoy-extras' });
+const masExtrasEl = el('div', { class: 'pliegues hoy-extras' });   // 16/12: lo que antes iba en «Hoy», ahora en «Más»
 const frescoEl = el('p', { class: 'fresco' });   // 02/12 (AL DÍA): «Actualizado a las …», justo arriba de los números
 // «No te toca nada» se dice sólo cuando es cierto y recién dicho: lo acaba de decir la PC (no es lo guardado en el
 // teléfono), el archivo de las rondas está (n.t) y vino sin «toca», y nada está en rojo (ahí lo que manda es eso que falla).
@@ -1532,161 +1535,6 @@ function bloqueEscalaObjetivos() {
   card.append(lista);
   return card;
 }
-// ---------- ARBITRAJE EN EL MOTOR: DOS PERSONITAS TIRANDO DE LA SOGA (08/12/2026) ----------
-// Idea de Verónica + ajuste de equilibrio: compra de un lado, venta del otro, bolsa de monedas en el centro sobre marca fija.
-// Cifra principal y rótulos en HTML (respetan --u hasta letra doble); dibujo SVG estático de alto contraste claro/oscuro.
-function bloqueArbitrajeSoga() {
-  // 08/12: sin «arb» en lo que manda la PC o el servidor (un control viejo, o el estado del par que no le llega), no se sabe si
-  // hay par: se dice «Sin dato» y la bolsa va sin número (antes decía «Sin par abierto · 0,00 USD» con AAVE abierto).
-  const hayDato = !!(N.dato && N.dato.arb && typeof N.dato.arb === 'object');
-  const arb = hayDato ? N.dato.arb : { e: 'espera' };
-  const est = arb.e === 'activo' || arb.e === 'descalzado' ? arb.e : 'espera';
-  const activo = est !== 'espera' && typeof arb.p === 'string' && arb.p;
-  const n = Number.isFinite(+arb.n) ? +arb.n : 0;
-  const dPct = activo && Number.isFinite(+arb.d) ? Math.max(-100, Math.min(100, +arb.d)) : 0;
-  const descalzado = activo && (est === 'descalzado' || Math.abs(dPct) >= 5);
-  const dx = descalzado ? Math.max(-40, Math.min(40, Math.round((dPct / 50) * 40))) : 0;
-  const cx = 170 + dx;
-
-  const pillCls = !activo ? 'nada' : descalzado ? 'ojo' : 'ok';
-  const pillTxt = !activo
-    ? (hayDato ? 'Sin par abierto' : 'Sin dato')
-    : descalzado
-      ? `Una pata se soltó ⚠${arb.pes ? ' pesa ' + arb.pes : ''}`
-      : 'Parejo ✓';
-
-  const card = el('section', { class: 'tarjeta arb-card', 'aria-label': 'Arbitraje de tasas · soga de equilibrio' });
-  card.append(
-    el('div', { class: 'arb-head' },
-      el('h2', { class: 'arb-tit' }, activo ? `Arbitraje · ${arb.p}` : 'Arbitraje de tasas'),
-      el('span', { class: 'arb-pill ' + pillCls }, pillTxt)));
-
-  // 11/12 12:40, ella: «menos texto en todo el motor en el celu, titulos y numeros»: sólo números (antes, frases).
-  if (activo && (arb.t8 != null || arb.o)) card.append(el('p', { class: 'arb-sub' }, [arb.t8 != null ? `${usd(arb.t8)} / 8 h` : '', arb.o ? `${arb.o} USD por lado` : ''].filter(Boolean).join(' · ')));
-
-  const abiertaArb = abiertos.has('arbdet');
-  const escena = el('div', { class: 'arb-escena' + (activo ? ' vivo' : '') });
-  const svg = sv('svg', { class: 'arb-svg', viewBox: '0 0 340 142', width: 340, height: 142, role: 'img', 'aria-label': 'Dos personitas tirando de una soga trenzada con una bolsa de monedas en el centro' });
-  const adefs = sv('defs');
-  const mkG = (id, stops) => {
-    const g = sv('linearGradient', { id, x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
-    for (const [off, col] of stops) g.append(sv('stop', { offset: off, 'stop-color': col }));
-    adefs.append(g);
-  };
-  mkG('arbIzqG', activo ? [['0%', '#60a5fa'], ['100%', '#1d4ed8']] : [['0%', '#cbd5e1'], ['100%', '#94a3b8']]);
-  mkG('arbDerG', activo ? [['0%', '#fb923c'], ['100%', '#c2410c']] : [['0%', '#cbd5e1'], ['100%', '#94a3b8']]);
-  mkG('arbSogaG', activo ? [['0%', '#d97706'], ['100%', '#92400e']] : [['0%', '#94a3b8'], ['100%', '#64748b']]);
-  mkG('arbMonG', [['0%', '#fef08a'], ['55%', '#eab308'], ['100%', '#a16207']]);
-  mkG('arbBagG', !activo ? [['0%', '#f1f5f9'], ['100%', '#cbd5e1']] : descalzado ? [['0%', '#fef3c7'], ['100%', '#f59e0b']] : [['0%', '#dcfce7'], ['100%', '#4ade80']]);
-  svg.append(adefs);
-
-  const ink = !activo ? 'var(--suave)' : 'currentColor';
-  const bolsaStroke = !activo ? 'var(--suave)' : descalzado ? 'var(--ambar)' : 'var(--verde)';
-  const skin = activo ? '#fde68a' : '#e2e8f0';
-
-  // Sombras suaves de piso y marca fija de equilibrio al centro
-  svg.append(
-    sv('ellipse', { cx: 38, cy: 103, rx: 22, ry: 4.5, fill: 'currentColor', 'fill-opacity': 0.10 }),
-    sv('ellipse', { cx: 302, cy: 103, rx: 22, ry: 4.5, fill: 'currentColor', 'fill-opacity': 0.10 }),
-    sv('ellipse', { cx, cy: 115, rx: 21, ry: 4, fill: 'currentColor', 'fill-opacity': 0.10 }),
-    sv('line', { x1: 170, y1: 16, x2: 170, y2: 124, stroke: 'var(--eje)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }),
-    sv('polygon', { points: '170,124 164,134 176,134', fill: !activo ? 'var(--suave)' : descalzado ? 'var(--ambar)' : 'var(--verde)' }));
-
-  // Soga trenzada con grosor, volumen y hebras
-  const ropeD = activo ? `M 64,54 L ${cx},54 L 276,54` : 'M 64,54 Q 170,71 276,54';
-  const ropeY = activo ? 54 : 62;
-  svg.append(
-    sv('path', { d: ropeD, stroke: ink, 'stroke-width': 7.5, 'stroke-linecap': 'round', fill: 'none' }),
-    sv('path', { d: ropeD, stroke: 'url(#arbSogaG)', 'stroke-width': 5, 'stroke-linecap': 'round', fill: 'none' }),
-    sv('path', { d: ropeD, stroke: '#fef3c7', 'stroke-opacity': activo ? 0.55 : 0.3, 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-dasharray': '4 7', fill: 'none' }));
-
-  // Personaje izquierdo (postura firme inclinado hacia atras, buzo azul, calzado)
-  const gIzq = sv('g', { class: 'arb-fig-izq' });
-  gIzq.append(
-    sv('path', { d: 'M32,68 L20,98 M44,68 L54,98', stroke: ink, 'stroke-width': 5.5, 'stroke-linecap': 'round', fill: 'none' }),
-    sv('ellipse', { cx: 18, cy: 99, rx: 6, ry: 3.5, fill: ink }),
-    sv('ellipse', { cx: 56, cy: 99, rx: 6, ry: 3.5, fill: ink }),
-    sv('path', { d: 'M26,41 C22,42 21,69 27,71 L47,71 C51,69 49,42 41,41 Z', fill: 'url(#arbIzqG)', stroke: ink, 'stroke-width': 2, 'stroke-linejoin': 'round' }),
-    sv('path', { d: 'M42,46 L65,54', stroke: ink, 'stroke-width': 4.8, 'stroke-linecap': 'round', fill: 'none' }),
-    sv('circle', { cx: 65, cy: 54, r: 4, fill: skin, stroke: ink, 'stroke-width': 1.8 }),
-    sv('circle', { cx: 34, cy: 27, r: 11, fill: skin, stroke: ink, 'stroke-width': 2 }),
-    sv('circle', { cx: 38, cy: 25, r: 1.4, fill: ink }));
-  svg.append(gIzq);
-
-  // Personaje derecho (postura firme inclinado hacia atras, buzo naranja, calzado)
-  const gDer = sv('g', { class: 'arb-fig-der' });
-  gDer.append(
-    sv('path', { d: 'M308,68 L320,98 M296,68 L286,98', stroke: ink, 'stroke-width': 5.5, 'stroke-linecap': 'round', fill: 'none' }),
-    sv('ellipse', { cx: 322, cy: 99, rx: 6, ry: 3.5, fill: ink }),
-    sv('ellipse', { cx: 284, cy: 99, rx: 6, ry: 3.5, fill: ink }),
-    sv('path', { d: 'M314,41 C318,42 319,69 313,71 L293,71 C289,69 291,42 299,41 Z', fill: 'url(#arbDerG)', stroke: ink, 'stroke-width': 2, 'stroke-linejoin': 'round' }),
-    sv('path', { d: 'M298,46 L275,54', stroke: ink, 'stroke-width': 4.8, 'stroke-linecap': 'round', fill: 'none' }),
-    sv('circle', { cx: 275, cy: 54, r: 4, fill: skin, stroke: ink, 'stroke-width': 1.8 }),
-    sv('circle', { cx: 306, cy: 27, r: 11, fill: skin, stroke: ink, 'stroke-width': 2 }),
-    sv('circle', { cx: 302, cy: 25, r: 1.4, fill: ink }));
-  svg.append(gDer);
-
-  // Nudo con lazo, moneda dorada cayendo y bolsa de monedas con volumen
-  const gNudo = sv('g', { class: 'arb-nudo' });
-  gNudo.append(
-    sv('circle', { cx, cy: ropeY, r: 6.5, fill: 'url(#arbSogaG)', stroke: ink, 'stroke-width': 2 }),
-    sv('line', { x1: cx, y1: ropeY + 6, x2: cx, y2: ropeY + 14, stroke: ink, 'stroke-width': 2.8, 'stroke-linecap': 'round' }));
-  if (activo && !descalzado) {
-    gNudo.append(sv('circle', { class: 'arb-moneda', cx, cy: ropeY + 7, r: 5, fill: 'url(#arbMonG)', stroke: '#78350f', 'stroke-width': 1.4 }));
-  }
-  gNudo.append(
-    sv('path', { d: `M ${cx - 12},${ropeY + 14} Q ${cx},${ropeY + 19} ${cx + 12},${ropeY + 14} L ${cx + 25},${ropeY + 31} Q ${cx + 29},${ropeY + 54} ${cx},${ropeY + 54} Q ${cx - 29},${ropeY + 54} ${cx - 25},${ropeY + 31} Z`, fill: 'url(#arbBagG)', stroke: bolsaStroke, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }),
-    sv('path', { d: `M ${cx - 10},${ropeY + 19} L ${cx + 10},${ropeY + 19}`, stroke: '#b45309', 'stroke-width': 2.5, 'stroke-linecap': 'round' }));
-  svg.append(gNudo);
-
-  const bolsaTxt = !hayDato ? '—' : Math.abs(n) < 0.005 ? '0,00 USD' : usd(n);
-  const bolsaCls = n > 0.005 ? 'gana' : n < -0.005 ? 'pierde' : 'neutro';
-  const bolsaTop = activo ? '61%' : '67%';
-  const bolsaNum = el('div', { class: 'arb-bolsa-num ' + bolsaCls, style: `left:${((cx / 340) * 100).toFixed(1)}%;top:${bolsaTop}` }, bolsaTxt);
-  escena.append(svg, bolsaNum);
-
-  const btnEscena = el('button', { class: 'arb-btn-escena', type: 'button', 'aria-expanded': String(abiertaArb), 'data-p': 'arbdet' }, escena);
-  btnEscena.addEventListener('click', () => {
-    escena.classList.remove('tiron');
-    void escena.offsetWidth;
-    escena.classList.add('tiron');
-    if (abiertos.has('arbdet')) abiertos.delete('arbdet'); else abiertos.add('arbdet');
-    pintarNovedades();
-    const x = document.querySelector('[data-p="arbdet"]');
-    if (x) {
-      const s = x.querySelector('.arb-escena');
-      if (s) { s.classList.add('tiron'); }
-      try { x.focus({ preventScroll: true }); } catch {}
-    }
-  });
-  card.append(btnEscena);
-
-  if (activo) {
-    card.append(el('div', { class: 'arb-lados' },
-      el('span', {}, el('b', {}, 'Compra '), arb.a || 'Bolsa A'),
-      el('span', {}, el('b', {}, 'Vende '), arb.b || 'Bolsa B')));
-    if (descalzado) {
-      card.append(el('p', { class: 'arb-pie' }, `${dPct < 0 ? '← ' : ''}Descalce ${Math.abs(dPct).toFixed(0)} %${dPct > 0 ? ' →' : ''}`));
-    }
-  }
-  card.append(el('p', { class: 'arb-toca' }, abiertaArb ? '▴' : '▾'));
-
-  if (abiertaArb) {
-    const filaD = (q, r) => el('li', {}, el('span', { class: 'que' }, q), el('span', { class: 'res' }, r));
-    const filas = activo ? [
-      filaD('Por lado', `${arb.o || 300} USD`),
-      ...(arb.t8 != null ? [filaD('Tasa 8 h', usd(arb.t8))] : []),
-      filaD('Descalce', `${Math.abs(dPct).toFixed(1)} %`),
-      filaD('Corte', '−3 USD'),
-      ...(arb.ts ? [filaD('Leído', cuandoEs(arb.ts * 1000))] : []),
-    ] : [
-      filaD('Por lado', '300 USD'),
-      filaD('Corte', '−3 USD'),
-    ];
-    card.append(el('div', { class: 'arb-det' }, el('ul', { class: 'ops' }, ...filas)));
-  }
-  return card;
-}
 // ---------- PROGRAMADO HOY (10/12/2026, ella: «Me gustaría que las actividades diarias se vean en el motor») ----------
 // Lo que está programado para hoy, con su hora de Buenos Aires: las aperturas, las revisiones, las pruebas que terminan, las
 // grabaciones. Lo manda el servidor (motor2, control-nube) cuando se le pregunta «agenda» por el canal; sale de
@@ -1838,7 +1686,7 @@ const odNombre = (m) => ({ 'xyz:SILVER': 'Plata', 'xyz:CL': 'Petróleo', 'xyz:NV
 const odSvg = (tag, attrs = {}, padre) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (padre) padre.appendChild(e); return e; };
 const odTexto = (padre, x, y, s, attrs = {}) => { const t = odSvg('text', { x, y, 'font-size': 14, fill: 'var(--suave)', ...attrs }, padre); t.textContent = s; return t; };
 const odPedir = (body) => fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => { if (!r.ok) throw new Error('la bolsa contestó ' + r.status); return r.json(); });
-function odVisible() { return tabActiva === 'hoy' && abiertos.has('outcome') && !document.hidden; }
+function odVisible() { return tabActiva === 'mas' && abiertos.has('outcome') && !document.hidden; }
 function odAbrir() {
   if (!OD.timer) OD.timer = setInterval(() => { if (odVisible()) odCargar(); }, 60000);
   if (!OD.cargando && Date.now() - OD.t > 55000) odCargar(); else if (OD.datos) odPintar();
@@ -2010,7 +1858,7 @@ async function pedirOtc() {
 }
 function mirarOtc() {
   otcCargar();
-  const abierto = tabActiva === 'hoy' && abiertos.has('outcometoca'), recien = abierto && !OTC.abierto; OTC.abierto = abierto;
+  const abierto = tabActiva === 'mas' && abiertos.has('outcometoca'), recien = abierto && !OTC.abierto; OTC.abierto = abierto;
   if (!leerCanal() || OTC.pidiendo || CARA.cerrada || document.hidden) return;
   if (Date.now() - canalLleno < CANAL_LLENO_MS && !recien) return;   // el canal lleno: sólo si ella lo abre
   const espera = abierto ? (OTC.sinRespuesta ? OTC_REINTENTO_MS : OTC_ABIERTO_MS) : OTC_CERRADO_MS;
@@ -2071,7 +1919,7 @@ async function pedirTxf() {
 }
 function mirarTxf() {
   txfCargar();
-  const abierto = tabActiva === 'hoy' && abiertos.has('txflow'), recien = abierto && !TXF.abierto; TXF.abierto = abierto;
+  const abierto = tabActiva === 'mas' && abiertos.has('txflow'), recien = abierto && !TXF.abierto; TXF.abierto = abierto;
   if (!leerCanal() || TXF.pidiendo || CARA.cerrada || document.hidden) return;
   if (Date.now() - canalLleno < CANAL_LLENO_MS && !recien) return;   // el canal lleno: sólo si ella lo abre
   const espera = abierto ? (TXF.sinRespuesta ? OTC_REINTENTO_MS : OTC_ABIERTO_MS) : OTC_CERRADO_MS;
@@ -2119,7 +1967,7 @@ function pintarHoyExtras() {
   out.push(...pliegue('outcometoca', 'Outcome toca', 'Outcome toca', () => [bloqueOtc()], { label: '📈 Outcome toca', resumen: resumenOtc() }));
   // 16/12: el robot de TxFlow (motor2), debajo de Outcome toca
   out.push(...pliegue('txflow', 'TxFlow', 'TxFlow', () => [bloqueTxf()], { label: '🔁 TxFlow', resumen: resumenTxf() }));
-  if (plataHL || grafAhora || (N.dato && N.dato.arb)) out.push(bloqueArbitrajeSoga());
+  // 16/12, ella: «y el dibujo de arbitraje sacalo» (la soga se borró)
   if (plataHL || grafAhora) out.push(bloqueEscalaObjetivos());
   if (plataHL) out.push(...pliegue('totalplata', 'Total y plata', 'total y plata', () => [bloqueTotalYPlata()], { label: 'Total y plata' }));
   if (grafAhora) {
@@ -2131,7 +1979,34 @@ function pintarHoyExtras() {
   const miradoHoy = N.dato && Array.isArray(N.dato.mirado) ? tarjetaMirado(N.dato) : null;
   out.push(...pliegue('tendencias', 'Tendencias de hoy', 'las tendencias de hoy', () => [bloqueTendencias()], { label: '📰 Tendencias de hoy', resumen: resumenTendencias() }));
   if (miradoHoy) out.push(...pliegue('mirado', 'En marcha y en prueba', 'lo que está en marcha y en prueba', () => [tarjetaMirado(N.dato)], { label: 'En marcha y en prueba', resumen: miradoHoy.dataset.resumen || '' }));
-  hoyExtrasEl.replaceChildren(...out);
+  // 16/12, ella: «mucho menos texto, todo más simple, sin tantos botones… no me queda jamás claro de dónde viene»: en «Hoy»
+  // quedan el número del día y, debajo, DE DÓNDE VIENE (un renglón por lugar). Todo lo demás pasó a «Más», sin borrarse.
+  masExtrasEl.replaceChildren(...out);
+  hoyExtrasEl.replaceChildren(...(plataHL ? [bloqueDonde()] : []));
+}
+// DE DÓNDE VIENE la ganancia de hoy: lo mismo que «Por mercado» del detalle del día (datosDelDia), sumado por lugar, del que
+// más dejó al que más sacó; debajo de cada lugar, en gris, su mercado que más pesó. Lo que cambió la plata sin una operación
+// (mover plata entre lugares, cierres al reiniciar) va aparte, en «Otros movimientos». Siempre a la vista, sin tocar nada.
+function bloqueDonde() {
+  cargarDia();   // lo último guardado en el teléfono se ve enseguida
+  const k = cuentas(), x = datosDelDia(k), fin = (it) => it.V[it.V.length - 1];
+  const por = new Map();
+  for (const it of x.items) {
+    const lugar = it.lugar || 'Otro', y = por.get(lugar) || { g: 0, top: null };
+    y.g += fin(it); if (!y.top || Math.abs(fin(it)) > Math.abs(fin(y.top))) y.top = it; por.set(lugar, y);
+  }
+  const filas = [...por].filter(([, y]) => Math.abs(y.g) >= 0.005).sort((a, b) => b[1].g - a[1].g);
+  const fila = (que, gris, cuanto, extra = '') => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que, ...(gris ? [el('span', { class: 'gris' }, gris)] : [])), el('span', { class: 'res ' + clase(cuanto) }, usd(cuanto)));
+  const lista = el('ul', { class: 'ops' });
+  for (const [lugar, y] of filas) {
+    const t = y.top && y.top.m !== 'otros' && Math.abs(fin(y.top)) >= 0.005 && filas.length ? `sobre todo ${y.top.m}` : '';
+    lista.append(fila(lugar, t, y.g));
+  }
+  if (x.demas != null && Math.abs(x.demas) >= 0.005) lista.append(fila('Otros movimientos', 'plata que se movió, no operaciones', x.demas));
+  const caja = el('section', { class: 'tarjeta donde', 'aria-label': 'De dónde viene' }, el('h3', {}, 'De dónde viene'));
+  if (!lista.childElementCount) caja.append(el('p', { class: 'chica' }, !leerCanal() ? 'Sólo se ve Hyperliquid: todavía sin operaciones hoy.' : !DIA.dato && (DIA.pidiendo || !DIA.pedido) ? 'Buscando…' : 'Todavía nada hoy.'));
+  else caja.append(lista);
+  return caja;
 }
 // «Ver la plata por lugar»: lo que vale hoy cada lugar, lo que hay en total, lo que entró de afuera y la diferencia.
 function listaPlata(k) {
@@ -3119,12 +2994,13 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   // día (el histórico; es de Hyperliquid y lo dice su título), qué está haciendo, las últimas operaciones y «Más detalle»
   // (los desplegables: ahí están también el sonido, la cara y la hora de la última lectura, que antes iban sueltos al pie).
   // Si hay que frenar, o con la letra muy grande, «Te toca» baja debajo de los botones de frenar.
-  panelHoy.replaceChildren(frescoEl, plataEl, opsEl, hoyExtrasEl);
-  panelMas.replaceChildren(mas);
+  // 16/12: «Hoy» queda con el número del día y de dónde viene; las operaciones y los desplegables, en «Más»
+  panelHoy.replaceChildren(frescoEl, plataEl, hoyExtrasEl);
+  panelMas.replaceChildren(opsEl, masExtrasEl, mas);
   app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelAgenda, panelMas);
   pintarNovedades();   // «No te toca nada» depende del estado del motor, que se acaba de decidir
   // 01/12 08:30: con «Cómo fue el día» abierto, lo de los otros lugares se le pide a la PC cada 5 minutos (no en cada minuto)
-  if (abiertos.has('hoy') && leerCanal() && !DIA.pidiendo && Date.now() - DIA.pedido > DIA_CADA_MS) pedirDia();
+  if (leerCanal() && !DIA.pidiendo && Date.now() - DIA.pedido > DIA_CADA_MS) { cargarDia(); pedirDia(); }   // 16/12: siempre, para «De dónde viene»
 }
 /// ---------- LO QUE ESTÁ HACIENDO (01/12/2026 13:30) ----------
 // Ella, 13:13: «el motor: está muy complicado: está bien: el gráfico, el número de hoy, el número general. Luego: lo que está
@@ -3580,7 +3456,7 @@ function refrescar(motivo) {
   const c = leerCuenta(); if (!c) return;
   if (Date.now() - ultimoIntento > 5000 || ocupadoDesde < ultimaOculta) actualizar(c);
   if (leerCanal() && (C.pc !== 'contesta' || Date.now() - C.cuando >= PC_VOLVER_MS || (preguntando && preguntaDesde < ultimaOculta))) preguntarPC(motivo);
-  if (abiertos.has('hoy') && Date.now() - DIA.pedido > 60000) pedirDia();
+  if (Date.now() - DIA.pedido > (abiertos.has('hoy') ? 60000 : DIA_CADA_MS)) pedirDia();
   pintarFresco();
 }
 // Cada 10 s, con la página a la vista: el «Actualizado a las …», la cuenta si su reloj de cada minuto se durmió, y lo de la PC cada 3 minutos.
