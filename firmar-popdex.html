@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autorizar al motor en PopDEX</title>
+<style>
+  :root { --fondo:#fbfaf7; --tinta:#1d1d1b; --suave:#5a5a55; --boton:#0b5f4a; --botonTinta:#ffffff; --mal:#9a1c1c; --bien:#0b5f4a; --raya:#d9d6cc; }
+  @media (prefers-color-scheme: dark) { :root { --fondo:#161614; --tinta:#f2f1ec; --suave:#b9b7ad; --boton:#2fb890; --botonTinta:#0c1a15; --mal:#ff8a8a; --bien:#6fe0bd; --raya:#3a3a36; } }
+  body { margin:0; background:var(--fondo); color:var(--tinta); font:17px/1.45 -apple-system, system-ui, sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:20px 16px 48px; }
+  h1 { font-size:24px; margin:0 0 6px; }
+  p { margin:0 0 14px; }
+  .suave { color:var(--suave); font-size:15px; }
+  button { display:block; width:100%; min-height:88px; margin:18px 0 10px; border:0; border-radius:14px; background:var(--boton); color:var(--botonTinta); font:600 20px/1.2 -apple-system, system-ui, sans-serif; }
+  button[disabled] { opacity:.45; }
+  #estado { min-height:52px; padding:12px 0; border-top:1px solid var(--raya); }
+  .mal { color:var(--mal); } .bien { color:var(--bien); font-weight:600; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Autorizar al motor en PopDEX</h1>
+  <p id="que">Una firma, una sola vez. No es un pago y no mueve plata.</p>
+  <button id="conectar">Conectar la billetera</button>
+  <button id="autorizar" hidden>Autorizar la llave del motor</button>
+  <button id="comprobar" hidden>Comprobar otra vez</button>
+  <div id="estado" role="status" aria-live="polite"></div>
+  <p class="suave" id="letra">La llave del motor se creó en la máquina del motor y no sale de ahí. Puede poner y sacar órdenes; no puede retirar. Termina en …<span id="termina">······</span> y el permiso vence solo.</p>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), estado = $('estado');
+  const decir = (t, clase) => { estado.textContent = t; estado.className = clase || ''; };
+  // 16/12: esta copia vive en GitHub Pages y habla con la página de motor2 por el canal propio (puente-canal-llave.mjs).
+  const CANAL = location.hash.slice(1), BASE = 'https://el-motor-canal.carpingo.workers.dev';
+  const pedir = async (camino, cuerpo) => {
+    if (!/^[A-Za-z0-9_-]{32,64}$/.test(CANAL)) throw new Error('falta el código del enlace: abrí el enlace entero que te pasó Claude');
+    const q = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    const p = await fetch(BASE + '/' + CANAL + '/', { method: 'POST', body: JSON.stringify({ q, camino, cuerpo: cuerpo || {} }) });
+    if (!p.ok) throw new Error('el canal no contestó (' + p.status + ')');
+    let since = (await p.json()).id; const fin = Date.now() + 90000;
+    while (Date.now() < fin) {
+      await new Promise((r) => setTimeout(r, 1200));
+      const t = await (await fetch(BASE + '/' + CANAL + '/json?since=' + since)).text();
+      for (const l of t.split('\n').filter(Boolean)) { const ev = JSON.parse(l); since = ev.id; let m; try { m = JSON.parse(ev.message); } catch { continue; } if (m && m.r === q) { delete m.r; return m; } }
+    }
+    throw new Error('el motor no contestó en 90 s. Tocá otra vez');
+  };
+  const mostrar = (cual) => { for (const b of ['conectar', 'autorizar', 'comprobar']) $(b).hidden = b !== cual; };
+  let cuenta = null, ocupado = false;
+  const listo = (j) => { mostrar(null); $('que').textContent = 'Ya está.'; decir('Listo: la llave del motor quedó autorizada (termina en …' + j.termina + '). Ya podés cerrar esta página.', 'bien'); };
+  pedir('/datos').then((j) => { $('termina').textContent = j.agenteTermina; if (j.hecho) listo(j.hecho); }).catch(() => {});
+  const con = async (f) => { if (ocupado) return; ocupado = true; try { await f(); } catch (e) { decir(e && e.code === 4001 ? 'Cancelaste en la billetera. Tocá otra vez cuando quieras.' : 'No salió: ' + (e && e.message ? e.message : e), 'mal'); } finally { ocupado = false; } };
+
+  $('conectar').onclick = () => con(async () => {
+    if (!window.ethereum) return decir('Esta página se abre desde el navegador de adentro de MetaMask (en la app: el botón del navegador).', 'mal');
+    decir('Mirá MetaMask: te pide conectar…');
+    const cuentas = await window.ethereum.request({ method: 'eth_requestAccounts' });
+    const red = await window.ethereum.request({ method: 'eth_chainId' });
+    cuenta = cuentas && cuentas[0];
+    const j = await pedir('/conectar', { cuenta, chainId: parseInt(red, 16) });
+    if (j.listo) return listo(j);
+    if (!j.ok) return decir(j.error, 'mal');
+    mostrar('autorizar');
+    decir('Conectada la cuenta ' + j.cuenta + ' (vale ' + String(j.vale).replace('.', ',') + ' USDT en PopDEX). Ahora tocá «Autorizar».');
+  });
+
+  $('autorizar').onclick = () => con(async () => {
+    decir('Armando el mensaje…');
+    const m = await pedir('/mensaje', { cuenta });
+    if (!m.ok) return decir(m.error, 'mal');
+    decir('Mirá MetaMask: es un pedido de FIRMA que dice «PopDEX User Transaction». Firmalo.');
+    const firma = await window.ethereum.request({ method: 'eth_signTypedData_v4', params: [cuenta, JSON.stringify(m.tipados)] });
+    decir('Mandando la autorización a PopDEX…');
+    const j = await pedir('/firmar', { cuenta, firma });
+    if (j.listo) return listo(j);
+    if (j.reintentar) mostrar('comprobar');
+    decir(j.error, 'mal');
+  });
+
+  $('comprobar').onclick = () => con(async () => {
+    decir('Comprobando…');
+    const j = await pedir('/comprobar', {});
+    if (j.listo) return listo(j);
+    decir(j.error, 'mal');
+  });
+})();
+</script>
+</body>
+</html>
