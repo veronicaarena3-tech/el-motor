@@ -746,8 +746,65 @@ const quien = (nube) => (nube ? 'el servidor' : 'la PC'), aQuien = (nube) => (nu
 const NADIE = 'ni la PC ni el servidor contestan', mayus = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const quienManda = () => (C.pc === 'callada' ? 'la PC o el servidor' : quien(C.nube));   // quién manda lo de los otros lugares (si no contesta nadie, cualquiera de los dos)
 const sena = () => Math.random().toString(36).slice(2, 10);
+// ---------- LO QUE GASTA LA PÁGINA DEL CANAL PROPIO (16/12/2026 19:00) ----------
+// Ella: «como podes poner el horario de actualización más corto». El canal propio deja 5.000 pedidos por día (motor/canal-worker:
+// cada POST, cada GET y cada conexión cuenta; el día es el de UTC). Cada pregunta por sondeo cuesta ~5 (la pregunta, la
+// respuesta y ~3 vistazos); escuchando por WebSocket, ~2 (la pregunta y la respuesta, que llega sola). La página cuenta lo suyo
+// (la pregunta + 1 por la respuesta, cada vistazo, cada conexión) en «canal1»; con el WebSocket abierto y menos de
+// CANAL_MAX_PAGINA en el día, va rápido (lo de los otros lugares cada 2 minutos, «De dónde viene» cada 4); si no, como antes.
+// A la vista todo el día, en «Hoy»: ~150 conexiones + 720 «estado» × 2 + 72 «ops» × 2 + 360 «dia» × 2 + 192 Outcome toca y
+// TxFlow × 2 + 24 agenda × 2 ≈ 2.900 de los 5.000. Pasado el tope, vuelve a lo de antes (lo de los otros lugares cada 10
+// minutos, hasta 150 por día) y lo demás sólo cuando ella toca.
+const CANAL_MAX_PAGINA = 2600;
+let canalHoy = null;
+function cuentaCanal() {
+  const hoy = new Date(Date.now()).toISOString().slice(0, 10);
+  if (!canalHoy || canalHoy.d !== hoy) { canalHoy = { d: hoy, n: 0 }; try { const x = JSON.parse(localStorage.getItem('canal1') || 'null'); if (x && x.d === hoy && x.n >= 0) canalHoy = { d: hoy, n: Math.floor(x.n) }; } catch { /* en memoria */ } }
+  return canalHoy;
+}
+function contarCanal(n = 1) { const c = cuentaCanal(); c.n += n; try { localStorage.setItem('canal1', JSON.stringify(c)); } catch { /* en memoria */ } }
+const canalAlcanza = () => cuentaCanal().n < CANAL_MAX_PAGINA;
+// ESCUCHAR POR WEBSOCKET (como los controles: motor/control.mjs, escucharWorker): las respuestas llegan solas, sin vistazos.
+// Sólo con el canal propio y la página a la vista; si se corta, se vuelve a abrir a los 20 s (tras 3 fallas seguidas, a los
+// 10 minutos) y mientras tanto se pregunta por sondeo, como siempre.
+const WSC = { ws: null, canal: '', vivo: false, intento: 0, fallos: 0, recientes: [], oyentes: new Set() };
+const wsVivo = (canal = leerCanal()) => !!canal && WSC.vivo && WSC.canal === canal && !!WSC.ws && WSC.ws.readyState === 1;
+const rapido = () => wsVivo() && canalAlcanza();
+function wsAbrir() {
+  const canal = leerCanal();
+  if (!canal || CANAL_BASE !== CANAL_PROPIO || typeof WebSocket !== 'function' || document.hidden || CARA.cerrada) return;
+  if (WSC.ws && WSC.canal === canal && WSC.ws.readyState <= 1) return;
+  if (Date.now() - WSC.intento < (WSC.fallos >= 3 ? 10 * 60000 : 20000) || !canalAlcanza()) return;
+  WSC.intento = Date.now(); contarCanal();
+  let ws = null, abrio = false, ping = null;
+  try { ws = new WebSocket(CANAL_PROPIO.replace(/^http/, 'ws') + '/' + canal + '/ws'); } catch { WSC.fallos++; return; }
+  if (WSC.ws) wsCerrar();
+  WSC.ws = ws; WSC.canal = canal;
+  ws.onopen = () => { abrio = true; WSC.fallos = 0; if (WSC.ws === ws) WSC.vivo = true; ping = setInterval(() => { try { if (ws.readyState === 1) ws.send('ping'); } catch { /* */ } }, 45000); };
+  ws.onmessage = (m) => {
+    const d = String(m.data || ''); if (!d || d === 'pong') return;
+    let ev = null; try { ev = JSON.parse(d); } catch { return; }
+    const ahora = Date.now(); WSC.recientes = [...WSC.recientes.filter((x) => ahora - x.t < 60000).slice(-29), { t: ahora, ev }];
+    for (const f of [...WSC.oyentes]) { try { f(ev); } catch { /* */ } }
+  };
+  ws.onerror = () => { try { ws.close(); } catch { /* */ } };
+  ws.onclose = () => { if (ping) clearInterval(ping); if (!abrio) WSC.fallos++; if (WSC.ws === ws) { WSC.ws = null; WSC.vivo = false; } };
+}
+function wsCerrar() { const ws = WSC.ws; WSC.ws = null; WSC.vivo = false; if (ws) { try { ws.close(); } catch { /* */ } } }
+// Espera por el WebSocket hasta «hasta»: la respuesta (o null si no llegó), o undefined si el WebSocket se cortó.
+function esperarWs(canal, es, hasta) {
+  return new Promise((listo) => {
+    for (const x of WSC.recientes) { const o = es(x.ev); if (o) { listo(o); return; } }
+    let hecho = false, mira = null;
+    const salir = (v) => { if (hecho) return; hecho = true; WSC.oyentes.delete(oir); clearInterval(mira); listo(v); };
+    const oir = (ev) => { const o = es(ev); if (o) salir(o); };
+    WSC.oyentes.add(oir);
+    mira = setInterval(() => { if (!wsVivo(canal)) salir(undefined); else if (Date.now() >= hasta) salir(null); }, 400);
+  });
+}
 async function publicar(canal, texto, base = CANAL_BASE) {
   try {
+    if (base === CANAL_PROPIO) contarCanal(2);   // la pregunta y su respuesta
     const r = await fetch(base + '/' + canal, { method: 'POST', body: texto, cache: 'no-store', ...conTope(12000) });
     if (base === NTFY && r.status === 429) canalLleno = Date.now();   // 02/12: el canal llegó a su límite del día: no se pregunta solo por una hora
     if (!r.ok) throw new Error('el canal contestó ' + r.status);
@@ -762,12 +819,23 @@ async function publicar(canal, texto, base = CANAL_BASE) {
 }
 async function esperarRespuesta(canal, que, id, segundos, base = CANAL_BASE) {
   const fin = Date.now() + segundos * 1000;
+  const es = (e) => { const m = String((e && e.message) || ''); if (!e || e.event !== 'message' || !m.startsWith('r:')) return null; let o; try { o = JSON.parse(m.slice(2)); } catch { return null; } return o && o.que === que && o.id === id ? o : null; };
+  const vistazo = async () => {
+    if (base === CANAL_PROPIO) contarCanal();
+    const r = await fetch(base + '/' + canal + '/json?poll=1&since=3m', { cache: 'no-store', ...conTope(10000) });
+    for (const l of (await r.text()).split('\n')) { if (!l.trim()) continue; let e; try { e = JSON.parse(l); } catch { continue; } const o = es(e); if (o) return o; }
+    return null;
+  };
+  // 16/12: con el WebSocket abierto, la respuesta llega sola; cada 10 s sin nada, un vistazo por las dudas (si se cortó sin avisar)
+  while (base === CANAL_PROPIO && wsVivo(canal) && Date.now() < fin) {
+    const r = await esperarWs(canal, es, Math.min(fin, Date.now() + 10000));
+    if (r) return r;
+    if (r === undefined) break;   // se cortó: sigue por sondeo
+    try { const o = await vistazo(); if (o) return o; } catch { /* sin señal */ }
+  }
   for (let primera = true; Date.now() < fin; primera = false) {
     await esperar(base === NTFY ? 2500 : primera ? 700 : 1500);
-    try {
-      const r = await fetch(base + '/' + canal + '/json?poll=1&since=3m', { cache: 'no-store', ...conTope(10000) });
-      for (const l of (await r.text()).split('\n')) { if (!l.trim()) continue; let e; try { e = JSON.parse(l); } catch { continue; } const m = String(e.message || ''); if (e.event !== 'message' || !m.startsWith('r:')) continue; let o; try { o = JSON.parse(m.slice(2)); } catch { continue; } if (o.que === que && o.id === id) return o; }
-    } catch { /* sin señal: sigue probando */ }
+    try { const o = await vistazo(); if (o) return o; } catch { /* sin señal: sigue probando */ }
   }
   return null;
 }
@@ -792,7 +860,7 @@ async function preguntarPC(motivo = 'abrir') {
   C.pc = r ? 'contesta' : 'callada'; C.nube = !!r && r.nube === true; C.r = r; C.cuando = Date.now(); recibirNovedades(r); pintarControl();
   if (ultimoDato) pintar(ultimoDato);   // 26/11: lo que dice la PC de cada mercado se ve en el momento, no un minuto después
   pintarFresco();
-  if (r) { reintentos = 0; pedirOps(motivo === 'reloj' ? OPS_AUTO_MS : OPS_CADA_MS); }   // 01/12 13:30: después, las últimas operaciones cerradas de los otros lugares («Lo que está haciendo»)
+  if (r) { reintentos = 0; if (motivo !== 'reloj' || canalAlcanza()) pedirOps(motivo === 'reloj' ? OPS_AUTO_MS : OPS_CADA_MS); }   // 01/12 13:30: después, las últimas operaciones cerradas de los otros lugares («Lo que está haciendo»)
   else if (reintentos < 2 && autoQueda()) { reintentos++; setTimeout(() => { if (!document.hidden && !CARA.cerrada && !preguntando && autoQueda()) { contarAuto(); preguntarPC('reintento'); } }, PC_REINTENTO_MS); }
 }
 async function frenarTodo() {
@@ -1252,13 +1320,12 @@ function bloquePlata() {
   const k = cuentas(), d = plataHL.dolar;
   const abiertoHoy = abiertos.has('hoy');
   let progHoy = null;
-  if (k.hoy != null) {
-    const pct = k.hoy >= 0 ? Math.min(100, Math.max(0, Math.round((k.hoy / OBJETIVO_DIA) * 100))) : Math.min(100, Math.max(0, Math.round((-k.hoy / topeDiaHoy()) * 100)));
-    const cls = k.hoy >= 0 ? 'gana' : 'pierde';
-    const metaTxt = k.hoy >= OBJETIVO_DIA ? `Meta +${OBJETIVO_DIA} ✔` : k.hoy >= 0 ? `Meta +${OBJETIVO_DIA} USD` : `Tope −${topeDiaHoy()} USD`;
+  // 16/12 19:00, ella: «Saca la meta»: con el día a favor va sólo el número; en contra, la barra hasta el tope del día.
+  if (k.hoy != null && k.hoy < -0.005) {
+    const pct = Math.min(100, Math.max(0, Math.round((-k.hoy / topeDiaHoy()) * 100)));
     progHoy = el('div', { class: 'progreso-wrap' },
-      el('div', { class: 'progreso-pista', 'aria-hidden': 'true' }, el('div', { class: 'progreso-lleno ' + cls, style: `width:${pct}%` })),
-      el('div', { class: 'progreso-pie' }, el('span', {}, metaTxt), el('span', { class: 'ver-dia' }, abiertoHoy ? '▴' : '▾')));
+      el('div', { class: 'progreso-pista', 'aria-hidden': 'true' }, el('div', { class: 'progreso-lleno pierde', style: `width:${pct}%` })),
+      el('div', { class: 'progreso-pie' }, el('span', {}, `Tope −${topeDiaHoy()} USD`), el('span', { class: 'ver-dia' }, abiertoHoy ? '▴' : '▾')));
   }
   const filaHoy = el('button', { class: 'fila hoy', type: 'button', 'aria-expanded': String(abiertoHoy), 'data-p': 'hoy' },
     el('span', { class: 'rot' }, 'Hoy'),
@@ -1564,7 +1631,7 @@ function mirarAgenda() {
   cargarAgenda();
   if (!leerCanal() || AGENDA.pidiendo || CARA.cerrada) return;
   const espera = !agendaBien(AGENDA.dato) ? AGENDA_REINTENTO_MS : tabActiva === 'agenda' ? AGENDA_CADA_MS : 60 * 60000;   // (11/12) con Hoy, cada hora: trae las tendencias
-  if (Date.now() - AGENDA.pedido > espera) pedirAgenda();
+  if (Date.now() - AGENDA.pedido > espera && (canalAlcanza() || !agendaBien(AGENDA.dato))) pedirAgenda();
 }
 const agendaHora = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 function minutoBA(t = Date.now()) { const d = new Date(t - 3 * 3600e3); return d.getUTCHours() * 60 + d.getUTCMinutes(); }
@@ -1858,9 +1925,9 @@ async function pedirOtc() {
 }
 function mirarOtc() {
   otcCargar();
-  const abierto = tabActiva === 'mas' && abiertos.has('outcometoca'), recien = abierto && !OTC.abierto; OTC.abierto = abierto;
+  const abierto = (tabActiva === 'mas' && abiertos.has('outcometoca')) || (tabActiva === 'hoy' && abiertos.has('ahora')), recien = abierto && !OTC.abierto; OTC.abierto = abierto;
   if (!leerCanal() || OTC.pidiendo || CARA.cerrada || document.hidden) return;
-  if (Date.now() - canalLleno < CANAL_LLENO_MS && !recien) return;   // el canal lleno: sólo si ella lo abre
+  if ((Date.now() - canalLleno < CANAL_LLENO_MS || !canalAlcanza()) && !recien) return;   // el canal lleno (o la página ya gastó su parte del día): sólo si ella lo abre
   const espera = abierto ? (OTC.sinRespuesta ? OTC_REINTENTO_MS : OTC_ABIERTO_MS) : OTC_CERRADO_MS;
   if (Date.now() - OTC.pedido > espera || (recien && Date.now() - OTC.recibido > 60000 && Date.now() - OTC.pedido > 20000)) pedirOtc();
 }
@@ -1919,9 +1986,9 @@ async function pedirTxf() {
 }
 function mirarTxf() {
   txfCargar();
-  const abierto = tabActiva === 'mas' && abiertos.has('txflow'), recien = abierto && !TXF.abierto; TXF.abierto = abierto;
+  const abierto = (tabActiva === 'mas' && abiertos.has('txflow')) || (tabActiva === 'hoy' && abiertos.has('ahora')), recien = abierto && !TXF.abierto; TXF.abierto = abierto;
   if (!leerCanal() || TXF.pidiendo || CARA.cerrada || document.hidden) return;
-  if (Date.now() - canalLleno < CANAL_LLENO_MS && !recien) return;   // el canal lleno: sólo si ella lo abre
+  if ((Date.now() - canalLleno < CANAL_LLENO_MS || !canalAlcanza()) && !recien) return;   // el canal lleno (o la página ya gastó su parte del día): sólo si ella lo abre
   const espera = abierto ? (TXF.sinRespuesta ? OTC_REINTENTO_MS : OTC_ABIERTO_MS) : OTC_CERRADO_MS;
   if (Date.now() - TXF.pedido > espera || (recien && Date.now() - TXF.recibido > 60000 && Date.now() - TXF.pedido > 20000)) pedirTxf();
 }
@@ -1982,7 +2049,9 @@ function pintarHoyExtras() {
   // 16/12, ella: «mucho menos texto, todo más simple, sin tantos botones… no me queda jamás claro de dónde viene»: en «Hoy»
   // quedan el número del día y, debajo, DE DÓNDE VIENE (un renglón por lugar). Todo lo demás pasó a «Más», sin borrarse.
   masExtrasEl.replaceChildren(...out);
-  hoyExtrasEl.replaceChildren(...(plataHL ? [bloqueDonde()] : []));
+  // 16/12 19:00, ella: «un desplegable que muestre lo de ahora»: debajo de «De dónde viene», cerrado
+  const ahora = filasAhora();
+  hoyExtrasEl.replaceChildren(...(plataHL ? [bloqueDonde()] : []), el('div', { class: 'pliegues' }, ...pliegue('ahora', 'Ahora', 'lo que opera ahora', () => [bloqueAhora(ahora)], { label: 'Ahora', resumen: resumenAhora(ahora) })));
 }
 // DE DÓNDE VIENE la ganancia de hoy: lo mismo que «Por mercado» del detalle del día (datosDelDia), sumado por lugar, del que
 // más dejó al que más sacó; debajo de cada lugar, en gris, su mercado que más pesó. Lo que cambió la plata sin una operación
@@ -2002,11 +2071,92 @@ function bloqueDonde() {
     const t = y.top && y.top.m !== 'otros' && Math.abs(fin(y.top)) >= 0.005 && filas.length ? `sobre todo ${y.top.m}` : '';
     lista.append(fila(lugar, t, y.g));
   }
-  if (x.demas != null && Math.abs(x.demas) >= 0.005) lista.append(fila('Otros movimientos', 'plata que se movió, no operaciones', x.demas));
+  // 16/12 19:00, ella: «Otros movimientos que especifique de dónde»: un renglón por lugar (lo que cambió su plata menos lo que
+  // explican sus operaciones), lo que entró de afuera hoy y, si queda algo, «Sin saber de dónde».
+  const mov = x.demas != null ? movimientosPorLugar(k, x) : null, gris = mov && mov.viejo ? `dato de ${hora(mov.viejo)}` : '';
+  if (mov) {
+    for (const [lugar, v] of mov.filas) lista.append(fila('Movimiento · ' + lugar, queMovio(lugar, v, mov.conOps.has(lugar)) + (gris ? ' · ' + gris : ''), v));
+    if (Math.abs(mov.afuera) >= 0.5) lista.append(fila('Plata que trajiste hoy', 'no es ganancia: se descuenta', -mov.afuera));
+    if (Math.abs(mov.resto) >= 0.5) lista.append(fila('Sin saber de dónde', 'lecturas de distinta hora o algo sin anotar', mov.resto));
+  } else if (x.demas != null && Math.abs(x.demas) >= 0.5) lista.append(fila('Sin saber de dónde', 'falta el dato por lugar', x.demas));
   const caja = el('section', { class: 'tarjeta donde', 'aria-label': 'De dónde viene' }, el('h3', {}, 'De dónde viene'));
   if (!lista.childElementCount) caja.append(el('p', { class: 'chica' }, !leerCanal() ? 'Sólo se ve Hyperliquid: todavía sin operaciones hoy.' : !DIA.dato && (DIA.pidiendo || !DIA.pedido) ? 'Buscando…' : 'Todavía nada hoy.'));
   else caja.append(lista);
+  if (DIA.recibido && Date.now() - DIA.recibido > 10 * 60000) caja.append(el('p', { class: 'chica' }, `Por mercado: dato de ${cuandoEs(DIA.recibido)}`));
   return caja;
+}
+// Lo que cambió la plata de cada lugar sin una operación, desde las 00:00. De la PC o el servidor llega «lb» (armarDia,
+// lugaresDesdeBase): cuánto cambió cada lugar según el registro de los totales; Hyperliquid (la cuenta principal) se compara
+// con lo que lee la página ahora. A cada lugar se le resta lo que hicieron sus operaciones (los mercados de «De dónde viene»).
+// Lo que entró de afuera hoy no es ganancia: va aparte, en negativo. Lo que no cierra va en «Sin saber de dónde».
+function movimientosPorLugar(k, x) {
+  const lb = x.d && x.d.lb && typeof x.d.lb === 'object' && Array.isArray(x.d.lb.d) ? x.d.lb : null;
+  if (!lb || !plataHL || !Number.isFinite(lb.h) || !Number.isFinite(lb.e)) return null;
+  const fin = (it) => it.V[it.V.length - 1], cambio = new Map([['Hyperliquid', plataHL.vale - lb.h / 100]]), ops = new Map();
+  for (const y of lb.d) if (Array.isArray(y) && typeof y[0] === 'string' && Number.isFinite(y[1])) cambio.set(y[0].slice(0, 28), y[1] / 100);
+  // el nombre que trae cada mercado puede venir cortado («Hyperliquid (cuenta…»): se junta con el lugar que empieza igual
+  const deLugar = (n) => { const s = String(n || 'Otro').replace(/…$/, ''); if (cambio.has(n)) return n; for (const c of cambio.keys()) if (c.startsWith(s)) return c; return n; };
+  for (const it of x.items) { const l = deLugar(it.lugar); ops.set(l, (ops.get(l) || 0) + fin(it)); if (!cambio.has(l)) cambio.set(l, 0); }
+  const filas = [];
+  let suma = 0;
+  for (const [lugar, c] of cambio) {
+    const v = c - (ops.get(lugar) || 0);
+    if (Math.abs(v) >= 0.5) { filas.push([lugar, v]); suma += v; }
+  }
+  filas.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  const afuera = k.caja && Number.isFinite(k.caja.entro) ? k.caja.entro - lb.e / 100 : 0;
+  const resto = x.demas - suma + afuera;
+  const viejo = lb.t > 0 && Date.now() - lb.t * 1000 > 15 * 60000 ? lb.t * 1000 : 0;
+  return { filas, afuera, resto, viejo, conOps: new Set(ops.keys()) };
+}
+// ---------- «AHORA» (16/12/2026 19:00) ----------
+// Ella: «un desplegable que muestre lo de ahora». En «Hoy», debajo de «De dónde viene», cerrado: dice cuántos lugares operan y
+// cuántos están parados. Abierto: un renglón por lugar con su estado, lo que tiene abierto y, a la derecha, su resultado si se
+// sabe. Usa lo que la página ya tiene: Hyperliquid (lo lee ella), los otros lugares (lo que manda la PC o el servidor),
+// TxFlow y Outcome toca (sus preguntas de siempre) y Outcome diario. Un lugar parado hace más de un día no va.
+function filasAhora() {
+  const out = [], cuantas = (n, uno, muchos) => `${n} ${n === 1 ? uno : muchos}`;
+  if (ultimoDato) {
+    const pos = (ultimoDato.perp.assetPositions || []).map((a) => a && a.position).filter((p) => p && +p.szi);
+    const ords = (ultimoDato.ordenes || []).filter((o) => !o.isTrigger);
+    const pnl = pos.reduce((s, p) => s + (+p.unrealizedPnl || 0), 0), algo = pos.length || ords.length;
+    out.push({ n: 'Hyperliquid', e: algo ? 'Operando' : 'Parado', mas: [pos.length ? cuantas(pos.length, 'posición abierta', 'posiciones abiertas') : '', ords.length ? cuantas(ords.length, 'orden puesta', 'órdenes puestas') : '', algo ? '' : 'nada abierto'].filter(Boolean).join(' · '), res: pos.length ? pnl : null });
+  }
+  if (OD.t) out.push({ n: 'Outcome diario', e: OD.activos.size ? 'Operando' : 'En pausa', mas: odResumen(), res: null });
+  for (const l of lugaresDe(N.dato)) {
+    const x = l.x, corre = l.op.some((o) => o.corre && !o.quieto), pausa = !corre && l.op.some((o) => o.corre && o.quieto);
+    const abierto = !!x && (!!x.pos || x.ordenes > 0), visto = Math.max(x ? x.visto || 0 : 0, ...l.op.map((o) => o.visto || 0));
+    if (!corre && !pausa && !abierto && Date.now() - visto > 86400e3) continue;
+    const mas = [x && x.pos ? 'posición abierta' : '', x && x.ordenes > 0 ? cuantas(x.ordenes, 'orden puesta', 'órdenes puestas') : '', !abierto ? 'nada abierto' : '', abierto && !corre && !pausa ? '⚠ quedó abierto con el programa parado' : '', !N.fresco && N.recibido ? `dato de ${hora(N.recibido)}` : ''];
+    out.push({ n: l.n, e: corre ? 'Operando' : pausa ? 'En pausa' : 'Parado', mas: mas.filter(Boolean).join(' · '), res: null });
+  }
+  const t = TXF.dato;
+  if (t && t.e !== 'Sin datos') out.push({ n: 'TxFlow', e: t.e === 'Opera' ? 'Operando' : 'Parado', mas: [t.ab > 0 ? `⚠ quedan ${t.ab} cosas abiertas` : '', 'desde que arrancó, con lo abierto', typeof t.por === 'string' && t.por ? t.por : ''].filter(Boolean).join(' · '), res: Number(t.neto) || 0 });
+  const o = OTC.dato;
+  if (o && o.c.length) {
+    const vivas = o.c.filter((c) => c.e !== 'Parada'), act = vivas.filter((c) => /^Activa/.test(c.e)).length;
+    out.push({ n: 'Outcome toca', e: act ? 'Operando' : vivas.length ? 'En pausa' : 'Parado', mas: `${act} de ${o.c.length} copias activas · lo de hoy, sin el premio`, res: o.c.reduce((s, c) => s + (Number(c.hoy) || 0), 0) });
+  }
+  return out;
+}
+function resumenAhora(fs) {
+  const n = (e) => fs.filter((f) => f.e === e).length, op = n('Operando'), pa = n('En pausa'), pd = n('Parado');
+  return [op ? `${op} operando` : '', pa ? `${pa} en pausa` : '', pd ? `${pd} ${pd === 1 ? 'parado' : 'parados'}` : ''].filter(Boolean).join(' · ') || 'sin datos todavía';
+}
+function bloqueAhora(fs) {
+  if (!fs.length) return el('p', { class: 'chica' }, 'Todavía sin datos.');
+  const orden = { Operando: 0, 'En pausa': 1, Parado: 2 }, cls = { Operando: 'est-ok', 'En pausa': 'est-q', Parado: 'est-err' };
+  const filas = [...fs].sort((a, b) => orden[a.e] - orden[b.e]).map((f) => el('li', { class: 'activo' },
+    el('span', { class: 'que' }, el('b', {}, f.n), ' ', el('span', { class: 'badge-est ' + cls[f.e] }, f.e)),
+    el('span', { class: 'res ' + (f.res == null ? '' : clase(f.res)) }, f.res == null ? '' : usd(f.res)),
+    ...(f.mas ? [el('span', { class: 'mas' }, f.mas)] : [])));
+  return el('div', { class: 'otc' }, el('ul', { class: 'ops mercados' }, ...filas));
+}
+function queMovio(lugar, v, conOps) {
+  if (/^Billetera/.test(lugar)) return v > 0 ? 'llegó plata a tu billetera' : 'salió plata de tu billetera';
+  if (Math.abs(v) < 5) return 'comisiones, financiación o lecturas de distinta hora';
+  if (!conOps && /TxFlow|Outcome/.test(lugar)) return v > 0 ? 'entró plata o ganó (sin detalle por mercado)' : 'salió plata o perdió (sin detalle por mercado)';
+  return v > 0 ? 'entró plata: un paso, un premio o un depósito' : 'salió plata: un retiro o un paso a otro lugar';
 }
 // «Ver la plata por lugar»: lo que vale hoy cada lugar, lo que hay en total, lo que entró de afuera y la diferencia.
 function listaPlata(k) {
@@ -3000,7 +3150,7 @@ function pintar({ cuenta, perp, spot, ordenes, fills }) {
   app.replaceChildren(tocaArriba, cabeza, control, tocaAbajo, barraTabs, panelHoy, panelAgenda, panelMas);
   pintarNovedades();   // «No te toca nada» depende del estado del motor, que se acaba de decidir
   // 01/12 08:30: con «Cómo fue el día» abierto, lo de los otros lugares se le pide a la PC cada 5 minutos (no en cada minuto)
-  if (leerCanal() && !DIA.pidiendo && Date.now() - DIA.pedido > DIA_CADA_MS) { cargarDia(); pedirDia(); }   // 16/12: siempre, para «De dónde viene»
+  if (leerCanal() && !DIA.pidiendo && canalAlcanza() && Date.now() - DIA.pedido > (rapido() ? DIA_CADA_WS_MS : DIA_CADA_MS)) { cargarDia(); pedirDia(); }   // 16/12: siempre, para «De dónde viene»
 }
 /// ---------- LO QUE ESTÁ HACIENDO (01/12/2026 13:30) ----------
 // Ella, 13:13: «el motor: está muy complicado: está bien: el gráfico, el número de hoy, el número general. Luego: lo que está
@@ -3434,7 +3584,10 @@ function autoCuenta() {
   if (!autoHoy || autoHoy.d !== hoy) { autoHoy = { d: hoy, n: 0 }; try { const x = JSON.parse(localStorage.getItem('auto1') || 'null'); if (x && x.d === hoy && x.n >= 0) autoHoy = { d: hoy, n: Math.floor(x.n) }; } catch { /* en memoria */ } }
   return autoHoy;
 }
-const autoQueda = () => Date.now() - canalLleno >= CANAL_LLENO_MS && autoCuenta().n < AUTO_MAX_DIA;
+// 16/12 19:00: con el WebSocket abierto (rapido(): menos de CANAL_MAX_PAGINA en el día), cada 2 minutos y sin el cupo de 150
+const PC_CADA_WS_MS = 2 * 60000, DIA_CADA_WS_MS = 4 * 60000;
+const pcCada = () => (rapido() ? PC_CADA_WS_MS : PC_CADA_MS);
+const autoQueda = () => Date.now() - canalLleno >= CANAL_LLENO_MS && (rapido() || autoCuenta().n < AUTO_MAX_DIA);
 function contarAuto() { const a = autoCuenta(); a.n++; try { localStorage.setItem('auto1', JSON.stringify(a)); } catch { /* en memoria */ } }
 // 11/12 08:20, ella: «Que diga actualizado a tal hora porque lo de 1min recién fue mentira»: siempre la hora de los datos
 // («a las 08:17», «ayer a las 23:10»), nunca «hace …» (con la página dormida en el iPhone, el «hace 1 min» quedaba pintado).
@@ -3456,6 +3609,7 @@ function refrescar(motivo) {
   const c = leerCuenta(); if (!c) return;
   if (Date.now() - ultimoIntento > 5000 || ocupadoDesde < ultimaOculta) actualizar(c);
   if (leerCanal() && (C.pc !== 'contesta' || Date.now() - C.cuando >= PC_VOLVER_MS || (preguntando && preguntaDesde < ultimaOculta))) preguntarPC(motivo);
+  wsAbrir();   // 16/12: al volver, escuchar el canal de nuevo
   if (Date.now() - DIA.pedido > (abiertos.has('hoy') ? 60000 : DIA_CADA_MS)) pedirDia();
   pintarFresco();
 }
@@ -3466,7 +3620,8 @@ function alDia() {
   mirarOtc();   // 15/12: «📈 Outcome toca» abierto, cada 3 minutos
   const c = leerCuenta(); if (!c) return;
   if (Date.now() - ultimoIntento > CADA_MS + 20000 && Date.now() >= esperaHasta) actualizar(c);
-  if (leerCanal() && (!preguntando || Date.now() - preguntaDesde > 40000) && Date.now() - C.cuando >= PC_CADA_MS && autoQueda()) { contarAuto(); preguntarPC('reloj'); }
+  if (leerCanal() && (!preguntando || Date.now() - preguntaDesde > 40000) && Date.now() - C.cuando >= pcCada() && autoQueda()) { if (!rapido()) contarAuto(); preguntarPC('reloj'); }
+  wsAbrir();   // 16/12: escuchar el canal por WebSocket (si se cortó, lo vuelve a abrir)
 }
 function arrancar() {
   if (CARA.cerrada) { pintarCandado(); return; }   // protegida con la cara: primero la cara
@@ -3483,6 +3638,7 @@ function arrancar() {
   ordenesT = 0; ordenesMem = [];
   lecturaGen++; ocupado = false;   // 02/12: una lectura de antes (de otra cuenta o de antes de volver a arrancar) ya no pinta nada
   clearInterval(timer); actualizar(cuenta); timer = setInterval(() => actualizar(cuenta), CADA_MS);
+  wsAbrir();   // 16/12: escuchar el canal por WebSocket
   preguntarPC('abrir');
   pintarFresco();
 }
@@ -3492,14 +3648,14 @@ function arrancar() {
 // (02/12, AL DÍA) Al volver: refrescar() pide todo en el momento, aunque haya algo colgado de antes de irse. Lo mismo cuando el
 // iPhone la saca de su memoria («pageshow» con «persisted») y cuando toma el foco; si llegan juntos, pide una sola vez.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (!OPS_SIN_CARA) cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); if (CARA.llave && !CARA.cerrada && !sesionIniciada()) document.body.classList.add('tapado'); return; }
+  if (document.hidden) { wsCerrar(); if (!OPS_SIN_CARA) cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); if (CARA.llave && !CARA.cerrada && !sesionIniciada()) document.body.classList.add('tapado'); return; }
   document.body.classList.remove('tapado');
   setTimeout(() => revisarVersion('volver'), 0);   // 01/12: si se publicó otra versión, se recarga sola («LA PÁGINA SE ACTUALIZA SOLA»)
   if (CARA.cerrada) return;
   if (CARA.llave && !sesionIniciada() && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) { cerrarConCara(); return; }
   refrescar('volver');
 });
-window.addEventListener('pagehide', () => { if (!OPS_SIN_CARA) cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); });
+window.addEventListener('pagehide', () => { wsCerrar(); if (!OPS_SIN_CARA) cerrarOpsCara(true); CARA.oculta = ultimaOculta = Date.now(); });
 window.addEventListener('pageshow', (e) => { if (e.persisted && CARA.llave && !sesionIniciada() && !CARA.cerrada && CARA.oculta && Date.now() - CARA.oculta >= CARA_FUERA_MS) cerrarConCara(); if (e.persisted) { setTimeout(() => revisarVersion('volver'), 0); refrescar('volver'); } });
 window.addEventListener('focus', () => refrescar('volver'));
 setInterval(alDia, 10000);   // 02/12 (AL DÍA): cada 10 s, con la página a la vista
