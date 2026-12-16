@@ -1238,7 +1238,8 @@ function cuentas() {
   // «Quedan»: lo que falta para el tope total, todos los lugares sumados (con el freno, el suyo: con ese número frena). El tope de
   // hoy de Hyperliquid: el del día, salvo que lo que queda del tope total sea menos.
   const totalTope = fz ? fz.total : total, hoyTope = fz ? fz.dia : hoy;
-  const quedan = Math.max(0, TOPE_TOTAL + Math.min(0, totalTope)), maxHL = Math.max(0, Math.min(topeDiaHoy(), Math.max(0, -plataHL.dia) + quedan));
+  // 16/12: sin el Math.min(0, …) de antes: con el total en +112 decía «quedan 108» cuando el freno (T ≤ −108) estaba a 220.
+  const quedan = Math.max(0, TOPE_TOTAL + totalTope), maxHL = Math.max(0, Math.min(topeDiaHoy(), Math.max(0, -plataHL.dia) + quedan));
   return { n, ls, conX, caja, anotada, fee, feePor, sinContar, topes, hoy, total, hay, baseT, avisos, quedan, maxHL, fz, porCaja, enViaje, abierto, deCaja, totalTope, hoyTope };
 }
 // Un monto con su signo; el número no se parte y «USD» puede bajar al renglón siguiente (letra al doble en un teléfono chico).
@@ -1296,12 +1297,16 @@ function bloqueTotalYPlata() {
   const cajaMes = ms ? el('div', { class: 'kpi-box' },
     el('div', { class: 'kpi-inline' }, `${mayus(MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1])}: `, el('b', { class: 'kpi-val-i ' + clase(delMes) }, usd(delMes)))) : null;
   // 11/12 14:40, ella: «Entró, plata y gran total que no estén visibles sin tap»: a la vista queda sólo el mes; lo demás, en un desplegable
-  const cajaEntro = ms && Math.abs(entroMes) >= 0.005 ? el('div', { class: 'kpi-box' }, el('div', { class: 'kpi-inline' }, 'Entró: ', el('b', { class: 'kpi-val-i' }, dos(entroMes)))) : null;
+  // 16/12, ella con la captura: «algo no me cierra en los números». «Entró» era sólo el del mes y el gran total es de siempre:
+  // ahora es lo que entró en total (menos lo que salió), así Plata − Entró = Gran total se ve a ojo. El del mes, debajo.
+  const entroTodo = k.caja && typeof k.caja.entro === 'number' ? k.caja.entro : null;
+  const cajaEntro = ms && entroTodo != null ? el('div', { class: 'kpi-box' }, el('div', { class: 'kpi-inline' }, 'Entró en total: ', el('b', { class: 'kpi-val-i' }, dos(entroTodo))),
+    ...(Math.abs(entroMes) >= 0.005 ? [el('span', { class: 'kpi-sub' }, `En ${MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1]}: ${dos(entroMes)}`)] : [])) : null;
   const cajaTotal = el('div', { class: 'kpi-box' + (ms ? ' kpi-gran' : '') },
     el('div', { class: 'kpi-inline' }, ms ? 'Gran total: ' : 'En total: ', el('b', { class: 'kpi-val-i ' + clase(k.total) }, usd(k.total))),
     el('div', { class: 'progreso-wrap' },
       el('div', { class: 'progreso-pista', 'aria-hidden': 'true' }, el('div', { class: 'progreso-lleno ' + (pctMargen > 40 ? 'gana' : 'ojo'), style: `width:${pctMargen}%` }))),
-    el('span', { class: 'kpi-sub' }, `Tope −${TOPE_TOTAL} · quedan ${dos(k.quedan)}`));
+    el('span', { class: 'kpi-sub' }, ms ? (k.deCaja ? `Plata − entró · frena en −${TOPE_TOTAL}` : `Frena en −${TOPE_TOTAL}`) : `Tope −${TOPE_TOTAL} · quedan ${dos(k.quedan)}`));
   const btnPlata = el('button', { class: 'kpi-box kpi-btn', type: 'button', 'aria-expanded': String(abiertoPlata), 'data-p': 'plata' },
     el('span', { class: 'kpi-head' }, el('span', {}, 'Plata'), el('span', { 'aria-hidden': 'true' }, abiertoPlata ? '▴' : '▾')),
     el('b', { class: 'kpi-val-i' }, k.hay != null ? plano(k.hay) : plano(plataHL.vale)),
