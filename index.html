@@ -3481,7 +3481,12 @@ async function revisarVersion(motivo) {
 // daily message limit is 250») y cada pregunta son dos (la pregunta y la respuesta); el 02/12 el canal llevaba ~96 en 12 horas.
 // Por eso las preguntas solas (las de cada 10 minutos y los reintentos) son como mucho 12 por día (120 minutos mirando la
 // página), y si el canal contesta 429 (lleno) no pregunta sola por una hora. Abrir, volver y «Frenar todo» preguntan siempre.
-const PC_CADA_MS = 10 * 60000, OPS_AUTO_MS = 20 * 60000, PC_VOLVER_MS = 120000, PC_REINTENTO_MS = 8000, AUTO_MAX_DIA = 12, CANAL_LLENO_MS = 3600e3;
+// 15/12 21:15 (ella, ~21:08: «de nuevo el cartel sin datos en el freno», con la página a la vista desde las 20:36): con las 12
+// gastadas, la página dejaba de preguntar sola, el dato del freno pasaba los 30 minutos y salía «Sin el dato del freno» sin que
+// faltara nada (el freno iba +21,8 hoy). Desde el 04/12 el canal es el propio (el-motor-canal, tope 5.000 pedidos por día; ntfy
+// queda sólo de respaldo y su 429 sigue parando las preguntas solas una hora): 150 por día alcanzan para 25 horas a la vista
+// (~5 pedidos cada una: ~750 de los 5.000).
+const PC_CADA_MS = 10 * 60000, OPS_AUTO_MS = 20 * 60000, PC_VOLVER_MS = 120000, PC_REINTENTO_MS = 8000, AUTO_MAX_DIA = 150, CANAL_LLENO_MS = 3600e3;
 let ultimaOculta = 0, canalLleno = 0, autoHoy = null;
 function autoCuenta() {
   const hoy = diaDe(Date.now());
