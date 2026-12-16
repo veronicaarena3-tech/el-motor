@@ -1327,11 +1327,12 @@ function bloqueTotalYPlata() {
 }
 let vivoInfo = { hay: false, n: 0, alerta: '' };
 const ESCALA_OBJETIVOS = [
-  { id: 'e1', num: 1, parte: 'Base del cofre', fecha: '07/12', inicio: '2026-12-07', fin: '2026-12-09', titulo: 'Etapa 1', detalle: 'Meta 10–20 USD/día (3 días)', metaDia: 15 },
-  { id: 'e2', num: 2, parte: 'Cuerpo del cofre', fecha: '10/12', inicio: '2026-12-10', fin: '2026-12-12', titulo: 'Etapa 2', detalle: '+1.000 USD con OK · 20–30 USD/día', metaDia: 25 },
-  { id: 'e3', num: 3, parte: 'Herrajes de oro', fecha: '13/12', inicio: '2026-12-13', fin: '2026-12-31', titulo: 'Etapa 3', detalle: 'Hasta 4.000 USD · 30–40 USD/día', metaDia: 35 },
-  { id: 'e4', num: 4, parte: 'Cerradura real', fecha: 'Mes 10', inicio: '2027-01-01', fin: '2027-10-07', titulo: 'Etapa 4', detalle: '100 USD/día · reinvertir 100 % · retiro 1.000 + int.', metaDia: 100 },
-  { id: 'e5', num: 5, parte: 'Tapa y tesoro', fecha: 'Meta', inicio: '2027-10-08', fin: '2099-12-31', titulo: '100/día', detalle: 'Promedio diario solo', metaDia: 100 },
+  // 16/12 (ella, PED-117/118): el baúl arranca de nuevo; día 1 = 16/12, días 10, 20, 30 y 40
+  { id: 'e1', num: 1, parte: 'Base del cofre', fecha: '16/12', inicio: '2026-12-16', fin: '2026-12-24', titulo: 'Etapa 1', detalle: 'Día 1 · 100 USD/día', metaDia: 100 },
+  { id: 'e2', num: 2, parte: 'Cuerpo del cofre', fecha: '25/12', inicio: '2026-12-25', fin: '2027-01-03', titulo: 'Etapa 2', detalle: 'Día 10 · 200 USD/día', metaDia: 200 },
+  { id: 'e3', num: 3, parte: 'Herrajes de oro', fecha: '04/01', inicio: '2027-01-04', fin: '2027-01-13', titulo: 'Etapa 3', detalle: 'Día 20 · 300 USD/día', metaDia: 300 },
+  { id: 'e4', num: 4, parte: 'Cerradura real', fecha: '14/01', inicio: '2027-01-14', fin: '2027-01-23', titulo: 'Etapa 4', detalle: 'Día 30 · 400 USD/día', metaDia: 400 },
+  { id: 'e5', num: 5, parte: 'Tapa y tesoro', fecha: '24/01', inicio: '2027-01-24', fin: '2099-12-31', titulo: '+1.000/día', detalle: 'Día 40 · más de 1.000 USD/día', metaDia: 1000 },
 ];
 function datosEscalaObjetivos() {
   const hoyDia = grafAhora?.hoy || diaDe(Date.now());
@@ -1342,7 +1343,7 @@ function datosEscalaObjetivos() {
     : null;
   const porDia = new Map();
   if (grafAhora?.dias) {
-    for (let t = inicioDe('2026-12-07'); t <= inicioDe(hoyDia); t += 86400e3) {
+    for (let t = inicioDe(ESCALA_OBJETIVOS[0].inicio); t <= inicioDe(hoyDia); t += 86400e3) {
       const d = diaDe(t + 12 * 3600e3);
       const v = grafAhora.dias.get(d);
       const base = { d, g: (v ? v.g : 0) + (d === hoyDia ? grafAhora.abierta : 0), n: v ? v.n : 0 };
