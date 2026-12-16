@@ -1,0 +1,31 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Autorizar al robot en TxFlow</title><style>
+body{margin:0;background:#161614;color:#f2f1ec;font:17px/1.45 -apple-system,system-ui,sans-serif}main{max-width:520px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:24px;margin:0 0 6px}button{display:block;width:100%;min-height:88px;margin:18px 0 10px;border:0;border-radius:14px;background:#2fb890;color:#0c1a15;font:600 20px/1.2 -apple-system,system-ui,sans-serif}
+#estado{min-height:52px;padding:12px 0;border-top:1px solid #3a3a36}.mal{color:#ff8a8a}.bien{color:#6fe0bd;font-weight:600}.suave{color:#b9b7ad;font-size:15px}[hidden]{display:none!important}
+</style></head><body><main><h1>Autorizar al robot en TxFlow</h1>
+<p>Una firma, una sola vez. No es un pago y no mueve plata.</p>
+<button id="b">Firmar con la Cuenta 1</button><div id="estado" role="status" aria-live="polite"></div>
+<p class="suave">La llave del robot está en el servidor del motor y no sale de ahí. Puede poner y sacar órdenes; no puede retirar. Termina en …4d2571.</p>
+</main><script>
+const CUENTA='0x4543ea66b69748f35a7110fdbe68e26fefd9dc0b',AGENTE='0x4a4ba9fc8346cbfb8ba42333cd25d4fbad4d2571',NOMBRE='motor-txflow',API='https://rpc.txflow.com',H={'content-type':'application/json','x-api-version':'2026-08-16'};
+const e=document.getElementById('estado'),b=document.getElementById('b');const decir=(t,c)=>{e.textContent=t;e.className=c||''};
+async function aprobada(){const r=await (await fetch(API+'/info',{method:'POST',headers:H,body:JSON.stringify({type:'approvedAgents',user:CUENTA})})).json();return (r&&r.agents||[]).some(a=>String(a.agentAddress).toLowerCase()===AGENTE)}
+b.onclick=async()=>{try{b.disabled=true;if(!window.ethereum){decir('Abrí esta página desde el navegador de MetaMask.','mal');b.disabled=false;return}
+const [cta]=await ethereum.request({method:'eth_requestAccounts'});if(cta.toLowerCase()!==CUENTA){decir('Está conectada otra cuenta: elegí la Cuenta 1 (termina en dC0B) y probá de nuevo.','mal');b.disabled=false;return}
+try{await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0xa4b1'}]})}catch(x){}
+const nonce=Date.now();
+const accion={type:'approveAgent',txflowNetwork:'TxFlow-Mainnet',chainId:869,apiVersion:1,agentAddress:AGENTE,agentName:NOMBRE,nonce};
+const tipado={types:{EIP712Domain:[{name:'name',type:'string'},{name:'version',type:'string'},{name:'chainId',type:'uint256'},{name:'verifyingContract',type:'address'}],
+ApproveAgent:[{name:'txflowNetwork',type:'string'},{name:'chainId',type:'uint32'},{name:'apiVersion',type:'uint32'},{name:'agentAddress',type:'address'},{name:'agentName',type:'string'},{name:'nonce',type:'uint64'}]},
+primaryType:'ApproveAgent',domain:{name:'TxFlow-Mainnet',version:'1',chainId:42161,verifyingContract:'0x0000000000000000000000000000000000000000'},
+message:{txflowNetwork:'TxFlow-Mainnet',chainId:869,apiVersion:1,agentAddress:AGENTE,agentName:NOMBRE,nonce}};
+decir('Firmá en MetaMask…');
+const sig=await ethereum.request({method:'eth_signTypedData_v4',params:[cta,JSON.stringify(tipado)]});decir('Comprobando con TxFlow…');
+let v=parseInt(sig.slice(130,132),16);if(v<27)v+=27;
+const r=await fetch(API+'/exchange',{method:'POST',headers:H,body:JSON.stringify({action:accion,signature:{r:'0x'+sig.slice(2,66),s:'0x'+sig.slice(66,130),v},nonce,vaultAddress:null,signatureChainId:42161})});
+const txt=await r.text();
+if(await aprobada()){b.hidden=true;decir('Listo: la llave del robot quedó autorizada. Ya podés cerrar esta página.','bien')}else{decir('No quedó: '+txt.slice(0,160),'mal');b.disabled=false}}
+catch(x){decir('Se canceló o falló: '+(x.message||x),'mal');b.disabled=false}};
+</script></body></html>
