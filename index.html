@@ -2091,7 +2091,7 @@ function bloqueDonde() {
   const t30 = Date.now() - 30 * 60000, j30 = Math.max(0, (x.tiempos || []).findIndex((T) => T >= t30));
   for (const [lugar, y] of filas) {
     lista.append(fila(lugar, '', y.g, 'lugar-tot'));
-    const suyos = x.items.filter((it) => (it.lugar || 'Otro') === lugar && it.m !== 'otros' && Math.abs(fin(it)) >= 0.05).sort((a, b) => fin(b) - fin(a)).slice(0, 8);
+    const suyos = x.items.filter((it) => (it.lugar || 'Otro') === lugar && it.m !== 'otros' && Math.abs(fin(it)) >= 0.05).sort((a, b) => Math.abs(fin(b)) - Math.abs(fin(a))).slice(0, 8).sort((a, b) => fin(b) - fin(a));   // los 8 que más movieron, de más ganó a más perdió
     if (suyos.length < 2 && suyos[0] && Math.abs(fin(suyos[0]) - y.g) < 0.01) continue;   // un solo mercado: ya lo dice el lugar
     for (const it of suyos) {
       const dv = it.V.length > j30 ? fin(it) - it.V[j30] : 0;
