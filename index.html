@@ -242,6 +242,7 @@ ul.mercados li + li.plegado { border-top: 1px solid var(--borde); }
 .plata ul.ops li.suma { font-weight: 700; }
 .plata ul.ops .que { color: var(--texto); }
 .plata ul.ops .que .gris, .donde ul.ops .que .gris { display: block; font-size: var(--f15); color: var(--suave); font-weight: 400; }
+.donde ul.ops li.merc { padding-left: 30px; } .donde ul.ops li.merc .que { font-weight: 500; } .donde ul.ops li.lugar-tot .que { font-weight: 700; }
 .donde h4.sub-mov { margin: 18px 0 6px; font-size: var(--f15); font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
 .donde ul.ops .que { font-weight: 600; font-size: var(--f17); } .donde ul.ops .res { font-weight: 700; font-size: var(--f17); }
 .pie { font-size: var(--f17); color: var(--suave); margin-top: 16px; }   /* son frases: 17 (regla de diseño 5, 26/11) */
@@ -2085,9 +2086,18 @@ function bloqueDonde() {
   const filas = [...por].filter(([, y]) => Math.abs(y.g) >= 0.005).sort((a, b) => b[1].g - a[1].g);
   const fila = (que, gris, cuanto, extra = '') => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que, ...(gris ? [el('span', { class: 'gris' }, gris)] : [])), el('span', { class: 'res ' + clase(cuanto) }, usd(cuanto)));
   const lista = el('ul', { class: 'ops' });
+  // 17/12 (ella: «que ganó que perdió que sube que baja»): debajo de cada lugar, sus mercados uno por uno (los que movieron 5
+  // centavos o más, hasta 8), con si sube o baja en la última media hora.
+  const t30 = Date.now() - 30 * 60000, j30 = Math.max(0, (x.tiempos || []).findIndex((T) => T >= t30));
   for (const [lugar, y] of filas) {
-    const t = y.top && y.top.m !== 'otros' && Math.abs(fin(y.top)) >= 0.005 && filas.length ? `sobre todo ${y.top.m}` : '';
-    lista.append(fila(lugar, t, y.g));
+    lista.append(fila(lugar, '', y.g, 'lugar-tot'));
+    const suyos = x.items.filter((it) => (it.lugar || 'Otro') === lugar && it.m !== 'otros' && Math.abs(fin(it)) >= 0.05).sort((a, b) => fin(b) - fin(a)).slice(0, 8);
+    if (suyos.length < 2 && suyos[0] && Math.abs(fin(suyos[0]) - y.g) < 0.01) continue;   // un solo mercado: ya lo dice el lugar
+    for (const it of suyos) {
+      const dv = it.V.length > j30 ? fin(it) - it.V[j30] : 0;
+      const tend = Math.abs(dv) >= 0.05 ? (dv > 0 ? `↑ sube ${usd(dv)} en 30 min` : `↓ baja ${usd(dv)} en 30 min`) : 'quieto en 30 min';
+      lista.append(fila(it.m, tend, fin(it), 'merc'));
+    }
   }
   // 16/12 19:00, ella: «Otros movimientos que especifique de dónde»: un renglón por lugar (lo que cambió su plata menos lo que
   // explican sus operaciones), lo que entró de afuera hoy y, si queda algo, «Sin saber de dónde».
@@ -2256,6 +2266,28 @@ function tocarHoy() {
 // Hyperliquid, mercado por mercado, a cada hora de «tiempos» (la última es ahora): lo cobrado menos lo pagado en sus llenadas de
 // hoy, más lo que tiene al último precio (ahora, el de la bolsa si hay posición), menos la comisión. Lo que ya estaba abierto a
 // las 00:00 se toma al precio de su primera llenada de hoy (lo que se movió antes queda en «lo demás»).
+// 17/12 (ella: «Desde el motor yo debería ver claro abajo de los premios que ganó que perdió que sube que baja»): las fichas de
+// Outcome («#748741») llevan el nombre de su pregunta («NVDA > 123.36», «BTC toca 50000», «FOMC sube») en vez de «Outcome», y lo
+// que tienen se valúa al precio de ahora (allMids), no al de su última llenada. Los nombres: outcomeMeta, cada 30 minutos.
+const OUTNOM = { m: new Map(), t: 0, pidiendo: false };
+function nombreOutcome(o) {
+  const d = {}; for (const p of String(o.description || '').split('|')) { const i = p.indexOf(':'); if (i > 0) d[p.slice(0, i)] = p.slice(i + 1); }
+  const per = String(d.perp || '').replace(/^xyz:/, '').replace(/^CL$/, 'Petróleo'), n = String(o.name || '');
+  if (/binaryPrice/.test(n)) return `${per} > ${d.threshold}`;
+  if (/priceTouch/.test(n)) return `${per} toca ${d.target}`;
+  if (/policyRateIncrease/i.test(n)) return 'FOMC sube';
+  if (/policyRateNoChange/i.test(n)) return 'FOMC sin cambio';
+  if (/policyRateDecrease/i.test(n)) return 'FOMC baja';
+  return n.replace(/^template:/, '').slice(0, 24) || 'Outcome';
+}
+async function cargarNombresOutcome() {
+  if (OUTNOM.pidiendo || Date.now() - OUTNOM.t < 30 * 60e3) return;
+  OUTNOM.pidiendo = true;
+  try { const meta = await pedir({ type: 'outcomeMeta' }); for (const o of (meta && meta.outcomes) || []) OUTNOM.m.set(o.outcome, nombreOutcome(o)); OUTNOM.t = Date.now(); if (typeof pintarNovedades === 'function') pintarNovedades(); }
+  catch { OUTNOM.t = Date.now() - 25 * 60e3; /* de nuevo en 5 minutos */ }
+  finally { OUTNOM.pidiendo = false; }
+}
+const mercadoHoy = (coin) => { const c = String(coin); if (!c.startsWith('#')) return mercadoDe(c); cargarNombresOutcome(); return OUTNOM.m.get(Math.floor(Number(c.slice(1)) / 10)) || 'Outcome'; };
 function hlPorMercado(tiempos) {
   const dia0 = inicioDelDia(), fills = (fillsMem || []).filter((f) => f.time >= dia0).sort((a, b) => a.time - b.time), out = new Map(), marcaAhora = new Map();
   for (const a of (ultimoDato && ultimoDato.perp.assetPositions) || []) { const p = a && a.position; if (p && +p.szi) marcaAhora.set(p.coin, Math.abs(+p.positionValue / +p.szi)); }
@@ -2265,10 +2297,11 @@ function hlPorMercado(tiempos) {
     let i = 0, caja = -pos0 * +xs[0].px, pos = pos0, com = 0, ult = +xs[0].px;
     for (const [j, T] of tiempos.entries()) {
       for (; i < xs.length && xs[i].time <= T; i++) { const s = xs[i].side === 'B' ? 1 : -1, q = +xs[i].sz, px = +xs[i].px; caja -= s * q * px; pos += s * q; com += +xs[i].fee || 0; ult = px; }
-      const marca = j === tiempos.length - 1 && Math.abs(pos) > 1e-12 && marcaAhora.get(coin) > 0 ? marcaAhora.get(coin) : ult;
+      const mid = String(coin).startsWith('#') && midsMem && +midsMem[coin] > 0 ? +midsMem[coin] : 0;   // (17/12) la ficha, al precio de ahora
+      const marca = j === tiempos.length - 1 && Math.abs(pos) > 1e-12 && (marcaAhora.get(coin) > 0 || mid > 0) ? (marcaAhora.get(coin) || mid) : ult;
       v.push(i === 0 ? 0 : caja + pos * marca - com);
     }
-    const m = mercadoDe(coin), y = out.get(m) || { n: 0, v: tiempos.map(() => 0) };
+    const m = mercadoHoy(coin), y = out.get(m) || { n: 0, v: tiempos.map(() => 0) };
     y.n += xs.length; y.v = y.v.map((x, j) => x + v[j]); out.set(m, y);
   }
   return out;
@@ -2301,7 +2334,7 @@ function datosDelDia(k) {
   const huecos = delFreno && Array.isArray(d.fh) ? d.fh.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[1] > x[0]) : [];
   const fin = (it) => it.V[it.V.length - 1], suma = items.reduce((s, it) => s + fin(it), 0);
   const demas = k.hoy != null && d ? k.hoy - suma : null;
-  return { d, linea, items, demas, delFreno, conHoy, huecos, desde: P.length ? P[0][0] : null };
+  return { d, linea, items, demas, delFreno, conHoy, huecos, desde: P.length ? P[0][0] : null, tiempos };
 }
 // Los movimientos grandes de la línea y quién los causó. Entre un punto y el siguiente, cuánto se movió la línea y cuánto puso
 // cada mercado (y «lo demás», lo que no explican las operaciones); la causa es el que más puso en esa dirección. Cuenta como
