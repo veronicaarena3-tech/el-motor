@@ -245,6 +245,13 @@ ul.mercados li + li.plegado { border-top: 1px solid var(--borde); }
 .donde ul.ops li.merc { padding-left: 30px; } .donde ul.ops li.merc .que { font-weight: 500; } .donde ul.ops li.lugar-tot .que { font-weight: 700; }
 .donde h4.sub-mov { margin: 18px 0 6px; font-size: var(--f15); font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
 .donde ul.ops .que { font-weight: 600; font-size: var(--f17); } .donde ul.ops .res { font-weight: 700; font-size: var(--f17); }
+/* 18/12: un lugar con sus mercados (y «Mover plata» con sus pasos) es un desplegable: el renglón se toca y se abre debajo */
+.donde ul.ops li.pleg { display: block; padding: 0; }
+.donde li.pleg > details > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 56px; padding: 0 14px; cursor: pointer; list-style: none; }
+.donde li.pleg > details > summary::-webkit-details-marker { display: none; }
+.donde li.pleg > details > summary .que::after { content: ' ▾'; color: var(--suave); }
+.donde li.pleg > details[open] > summary .que::after { content: ' ▴'; }
+.donde li.pleg > details > ul.ops { border: 0; border-top: 1px solid var(--borde); border-radius: 0; }
 .pie { font-size: var(--f17); color: var(--suave); margin-top: 16px; }   /* son frases: 17 (regla de diseño 5, 26/11) */
 .pie p { margin: 6px 0; }
 form.cuenta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 16px; }
@@ -2070,7 +2077,11 @@ function pintarHoyExtras() {
   masExtrasEl.replaceChildren(...out);
   // 16/12 19:00, ella: «un desplegable que muestre lo de ahora»: debajo de «De dónde viene», cerrado
   const ahora = filasAhora();
-  hoyExtrasEl.replaceChildren(...(plataHL ? [bloqueDonde()] : []), el('div', { class: 'pliegues' }, ...pliegue('ahora', 'Ahora', 'lo que opera ahora', () => [bloqueAhora(ahora)], { label: 'Ahora', resumen: resumenAhora(ahora) })));
+  // 18/12 01:24, ella: «si yo me pregunto en dónde operó? La respuesta debería estar ahí y si me pregunto qué pasa ahora
+  // también» y «Sin tanto texto»: arriba «Ahora» a la vista (nombre, estado en una o dos palabras y número), debajo «Dónde operó
+  // hoy» (un renglón por lugar, que suman Hoy). Lo demás, en desplegables. «Ahora» a la vista no cuenta como abierto: toca y
+  // TxFlow se piden al ritmo de cerrado (cada 15 min), para no gastar el canal.
+  hoyExtrasEl.replaceChildren(tarjetaAhora(ahora), ...(plataHL ? [bloqueDonde()] : []));
 }
 // DE DÓNDE VIENE la ganancia de hoy: lo mismo que «Por mercado» del detalle del día (datosDelDia), sumado por lugar, del que
 // más dejó al que más sacó; debajo de cada lugar, en gris, su mercado que más pesó. Lo que cambió la plata sin una operación
@@ -2085,37 +2096,49 @@ function bloqueDonde() {
   }
   const filas = [...por].filter(([, y]) => Math.abs(y.g) >= 0.005).sort((a, b) => b[1].g - a[1].g);
   const fila = (que, gris, cuanto, extra = '') => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que, ...(gris ? [el('span', { class: 'gris' }, gris)] : [])), el('span', { class: 'res ' + clase(cuanto) }, usd(cuanto)));
-  const lista = el('ul', { class: 'ops' });
-  // 17/12 (ella: «que ganó que perdió que sube que baja»): debajo de cada lugar, sus mercados uno por uno (los que movieron 5
-  // centavos o más, hasta 8), con si sube o baja en la última media hora.
-  const t30 = Date.now() - 30 * 60000, j30 = Math.max(0, (x.tiempos || []).findIndex((T) => T >= t30));
-  for (const [lugar, y] of filas) {
-    lista.append(fila(lugar, '', y.g, 'lugar-tot'));
-    const suyos = x.items.filter((it) => (it.lugar || 'Otro') === lugar && it.m !== 'otros' && Math.abs(fin(it)) >= 0.05).sort((a, b) => Math.abs(fin(b)) - Math.abs(fin(a))).slice(0, 8).sort((a, b) => fin(b) - fin(a));   // los 8 que más movieron, de más ganó a más perdió
-    if (suyos.length < 2 && suyos[0] && Math.abs(fin(suyos[0]) - y.g) < 0.01) continue;   // un solo mercado: ya lo dice el lugar
-    for (const it of suyos) {
-      const dv = it.V.length > j30 ? fin(it) - it.V[j30] : 0;
-      const tend = Math.abs(dv) >= 0.05 ? (dv > 0 ? `↑ sube ${usd(dv)} en 30 min` : `↓ baja ${usd(dv)} en 30 min`) : 'quieto en 30 min';
-      lista.append(fila(it.m, tend, fin(it), 'merc'));
-    }
+  // 18/12 (ella: «Sin tanto texto»): cada renglón, nombre y número. Lo que cambió la plata de un lugar sin una operación
+  // leída (NBA y toca HYPE en la cuenta aparte, comisiones) se suma a su lugar: así los renglones suman «Hoy». La plata que
+  // pasó entre sus cuentas no es ganancia ni pérdida: un solo renglón con lo que costó moverla; el detalle, desplegable.
+  const mov = x.demas != null ? movimientosPorLugar(k, x) : null;
+  const par = mov ? parearMovimientos(mov.filas) : new Map(), pasos = [];
+  if (mov) for (const [lugar, v] of mov.filas) {
+    if (par.has(lugar) || /^Billetera/.test(lugar)) { pasos.push([lugar, v]); continue; }
+    const y = por.get(lugar) || { g: 0, top: null }; y.g += v; por.set(lugar, y);
   }
-  // 16/12 19:00, ella: «Otros movimientos que especifique de dónde»: un renglón por lugar (lo que cambió su plata menos lo que
-  // explican sus operaciones), lo que entró de afuera hoy y, si queda algo, «Sin saber de dónde».
-  const mov = x.demas != null ? movimientosPorLugar(k, x) : null, gris = mov && mov.viejo ? `dato de ${hora(mov.viejo)}` : '';
-  // 16/12 20:45, ella: «Se lee poco claro y poco profesional»: los movimientos van en su propia lista, con el lugar como título
-  // y una descripción corta; una salida y una entrada parecidas se muestran como transferencia entre las dos cuentas.
-  const movs = el('ul', { class: 'ops' });
-  if (mov) {
-    const par = parearMovimientos(mov.filas);
-    for (const [lugar, v] of mov.filas) movs.append(fila(lugar, (par.get(lugar) || queMovio(lugar, v, mov.conOps.has(lugar))) + (gris ? ' · ' + gris : ''), v));
-    if (Math.abs(mov.afuera) >= 0.5) movs.append(fila('Depósito de hoy', 'Plata nueva: no es ganancia', -mov.afuera));
-    if (Math.abs(mov.resto) >= 0.5) movs.append(fila('Diferencia sin identificar', 'Lecturas tomadas a distinta hora', mov.resto));
-  } else if (x.demas != null && Math.abs(x.demas) >= 0.5) movs.append(fila('Diferencia sin identificar', 'Falta el detalle por cuenta', x.demas));
-  const caja = el('section', { class: 'tarjeta donde', 'aria-label': 'De dónde viene' }, el('h3', {}, 'De dónde viene'));
-  if (!lista.childElementCount && !movs.childElementCount) caja.append(el('p', { class: 'chica' }, !leerCanal() ? 'Sólo se ve Hyperliquid: todavía sin operaciones hoy.' : !DIA.dato && (DIA.pidiendo || !DIA.pedido) ? 'Buscando…' : 'Todavía nada hoy.'));
+  const filas2 = [...por].filter(([, y]) => Math.abs(y.g) >= 0.005).sort((a, b) => b[1].g - a[1].g);
+  const fila2 = (que, cuanto, extra = '') => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que), el('span', { class: 'res ' + clase(cuanto) }, usd(cuanto)));
+  const plegado = (cab, hijos) => el('li', { class: 'pleg' }, el('details', {}, el('summary', {}, el('span', { class: 'que' }, cab[0]), el('span', { class: 'res ' + clase(cab[1]) }, usd(cab[1]))), el('ul', { class: 'ops' }, ...hijos)));
+  const lista = el('ul', { class: 'ops' });
+  for (const [lugar, y] of filas2) {
+    const nombre = QUE_OPERA[lugar] || lugar;
+    const suyos = x.items.filter((it) => (it.lugar || 'Otro') === lugar && it.m !== 'otros' && Math.abs(fin(it)) >= 0.05).sort((a, b) => fin(b) - fin(a)).slice(0, 12);
+    if (suyos.length >= 2) lista.append(plegado([nombre, y.g], suyos.map((it) => fila2(it.m, fin(it), 'merc'))));
+    else lista.append(fila2(nombre, y.g, 'lugar-tot'));
+  }
+  if (pasos.length) {
+    const costo = pasos.reduce((s, p) => s + p[1], 0), dest = pasos.find((p) => p[1] > 0);
+    lista.append(plegado([dest && !/^Billetera/.test(dest[0]) ? `Mover plata a ${dest[0]}` : 'Mover plata', costo], pasos.map(([l, v]) => fila2(l, v, 'merc'))));
+  }
+  if (mov && Math.abs(mov.afuera) >= 0.5) lista.append(fila2('Depósito (no es ganancia)', -mov.afuera));
+  const resto = mov ? mov.resto : x.demas;
+  if (resto != null && Math.abs(resto) >= 0.5) lista.append(fila2('Sin identificar', resto));
+  const caja = el('section', { class: 'tarjeta donde', 'aria-label': 'Dónde operó hoy' }, el('h3', {}, 'Dónde operó hoy'));
+  if (!lista.childElementCount) caja.append(el('p', { class: 'chica' }, !leerCanal() ? 'Todavía nada hoy.' : !DIA.dato && (DIA.pidiendo || !DIA.pedido) ? 'Buscando…' : 'Todavía nada hoy.'));
   else caja.append(lista);
-  if (movs.childElementCount) caja.append(el('h4', { class: 'sub-mov' }, 'Movimientos de plata'), movs);
-  if (DIA.recibido && Date.now() - DIA.recibido > 10 * 60000) caja.append(el('p', { class: 'chica' }, `Por mercado: dato de ${cuandoEs(DIA.recibido)}`));
+  if (DIA.recibido && Date.now() - DIA.recibido > 10 * 60000) caja.append(el('p', { class: 'chica' }, `dato de ${cuandoEs(DIA.recibido)}`));
+  return caja;
+}
+// Qué opera en cada lugar que no trae sus mercados (18/12): la cuenta aparte de Hyperliquid es la de NBA y toca HYPE.
+const QUE_OPERA = { 'Hyperliquid (cuenta aparte)': 'NBA y toca HYPE' };
+// «Ahora» a la vista (18/12): nombre, estado en una o dos palabras y, si se sabe, su número.
+function tarjetaAhora(fs) {
+  const caja = el('section', { class: 'tarjeta donde', 'aria-label': 'Ahora' }, el('h3', {}, 'Ahora'));
+  if (!fs.length) { caja.append(el('p', { class: 'chica' }, 'Buscando…')); return caja; }
+  const orden = { Operando: 0, 'En pausa': 1, Parado: 2 }, cls = { Operando: 'est-ok', 'En pausa': 'est-q', Parado: 'est-err' };
+  const corto = { Operando: 'operando', 'En pausa': 'en pausa', Parado: 'parado' };
+  caja.append(el('ul', { class: 'ops' }, ...[...fs].sort((a, b) => orden[a.e] - orden[b.e]).map((f) => el('li', {},
+    el('span', { class: 'que' }, f.n, ' ', el('span', { class: 'badge-est ' + cls[f.e] }, corto[f.e])),
+    el('span', { class: 'res ' + (f.res == null ? '' : clase(f.res)) }, f.res == null ? '' : usd(f.res))))));
   return caja;
 }
 // Lo que cambió la plata de cada lugar sin una operación, desde las 00:00. De la PC o el servidor llega «lb» (armarDia,
