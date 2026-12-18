@@ -1932,7 +1932,7 @@ const OTC = { dato: null, recibido: 0, pidiendo: false, pedido: 0, sinRespuesta:
 const otcBien = (r) => !!r && typeof r === 'object' && r.v === 1 && Array.isArray(r.c) && r.c.every((c) => c && typeof c === 'object' && typeof c.n === 'string' && typeof c.e === 'string');
 function otcPoner(r, t) {
   OTC.dato = r; OTC.recibido = t; OTC.merc = new Map();
-  const pm = r.prem; PREM.d = pm && typeof pm === 'object' && Number.isFinite(pm.cob) && Number.isFinite(pm.pen) && Array.isArray(pm.l) ? { cob: pm.cob, pen: pm.pen, l: pm.l.filter((x) => Array.isArray(x) && x.length === 3 && Number.isFinite(x[1])).map(([n, v, c]) => [String(n).slice(0, 40), v, c ? 1 : 0]) } : null;   // (17/12) los premios de Outcome
+  const pm = r.prem; PREM.d = pm && typeof pm === 'object' && Number.isFinite(pm.cob) && Number.isFinite(pm.pen) && Array.isArray(pm.l) ? { cob: pm.cob, pen: pm.pen, l: pm.l.filter((x) => Array.isArray(x) && x.length === 3 && Number.isFinite(x[1])).map(([n, v, c]) => [String(n).slice(0, 40), v, c ? 1 : 0]), ...(Array.isArray(pm.pc) ? { pc: pm.pc.slice(0, 4).map((x) => (Array.isArray(x) ? [+x[0] || 0, +x[1] || 0] : [0, 0])) } : {}) } : null;   // (17/12) los premios de Outcome; (18/12) pc: por cuenta
   for (const c of r.c) for (const id of Array.isArray(c.m) ? c.m : []) OTC.merc.set(Number(id), String(c.k || c.n));
 }
 function otcCargar() {
@@ -2100,21 +2100,42 @@ function bloqueDonde() {
   // leída (NBA y toca HYPE en la cuenta aparte, comisiones) se suma a su lugar: así los renglones suman «Hoy». La plata que
   // pasó entre sus cuentas no es ganancia ni pérdida: un solo renglón con lo que costó moverla; el detalle, desplegable.
   const mov = x.demas != null ? movimientosPorLugar(k, x) : null;
-  const par = mov ? parearMovimientos(mov.filas) : new Map(), pasos = [];
-  if (mov) for (const [lugar, v] of mov.filas) {
+  // 18/12 05:44 («Mover plata a PopDEX −7,27» cuando el paso costó 0,98): de la cuenta principal va a «Mover plata» sólo lo que
+  // el libro de la bolsa dice que salió o entró hoy; lo demás que cambió la cuenta (premios cobrados, fichas al precio de hoy)
+  // queda en el renglón de Hyperliquid. Del otro lado, lo que llegó se toma entre el 98,5 % y el 100 % de lo que salió (lo que
+  // cobran el puente y el canje); lo que pase de ahí es de ese lugar.
+  const filasMov = mov ? mov.filas.map((f) => [...f]) : [], aparte = new Map();
+  const iHL = filasMov.findIndex((f) => f[0] === 'Hyperliquid'), salio = LIBRO_HL.v;
+  if (iHL >= 0 && Number.isFinite(salio)) {
+    aparte.set('Hyperliquid', filasMov[iHL][1] - salio);
+    if (Math.abs(salio) >= 0.5) filasMov[iHL][1] = salio; else filasMov.splice(iHL, 1);
+  }
+  const par = parearMovimientos(filasMov), pasos = [];
+  if (iHL >= 0 && Number.isFinite(salio) && salio <= -5 && par.has('Hyperliquid')) {
+    const j = filasMov.findIndex((f) => f[0] !== 'Hyperliquid' && par.has(f[0]) && /desde Hyperliquid$/.test(par.get(f[0])));
+    if (j >= 0) { const llego = Math.min(-salio, Math.max(-salio * 0.985, filasMov[j][1])); aparte.set(filasMov[j][0], (aparte.get(filasMov[j][0]) || 0) + filasMov[j][1] - llego); filasMov[j][1] = llego; }
+  }
+  for (const [lugar, v] of filasMov) {
     if (par.has(lugar) || /^Billetera/.test(lugar)) { pasos.push([lugar, v]); continue; }
     const y = por.get(lugar) || { g: 0, top: null }; y.g += v; por.set(lugar, y);
   }
+  for (const [lugar, v] of aparte) { if (Math.abs(v) < 0.005) continue; const y = por.get(lugar) || { g: 0, top: null }; y.g += v; y.otros = (y.otros || 0) + v; por.set(lugar, y); }
+  // 18/12: el cupo de pedidos comprado (vueltas de ETH en la principal, motor/destrabar-cupo-hl.mjs: ningún robot opera ETH ahí)
+  // va en su renglón, no dentro de Hyperliquid
+  const cupo = x.items.filter((it) => it.lugar === 'Hyperliquid' && it.m === 'ETH').reduce((s, it) => s + fin(it), 0);
+  if (Math.abs(cupo) >= 0.005 && por.has('Hyperliquid')) por.get('Hyperliquid').g -= cupo;
   const filas2 = [...por].filter(([, y]) => Math.abs(y.g) >= 0.005).sort((a, b) => b[1].g - a[1].g);
-  const fila2 = (que, cuanto, extra = '') => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que), el('span', { class: 'res ' + clase(cuanto) }, usd(cuanto)));
-  const plegado = (cab, hijos) => el('li', { class: 'pleg' }, el('details', {}, el('summary', {}, el('span', { class: 'que' }, cab[0]), el('span', { class: 'res ' + clase(cab[1]) }, usd(cab[1]))), el('ul', { class: 'ops' }, ...hijos)));
+  const fila2 = (que, cuanto, extra = '', tr = false) => el('li', extra ? { class: extra } : {}, el('span', { class: 'que' }, que), el('span', { class: 'res ' + clase(cuanto) }, usd(cuanto), ...(tr ? [' 🏆'] : [])));
+  const plegado = (cab, hijos, tr = false) => el('li', { class: 'pleg' }, el('details', {}, el('summary', {}, el('span', { class: 'que' }, cab[0]), el('span', { class: 'res ' + clase(cab[1]) }, usd(cab[1]), ...(tr ? [' 🏆'] : []))), el('ul', { class: 'ops' }, ...hijos)));
   const lista = el('ul', { class: 'ops' });
   for (const [lugar, y] of filas2) {
-    const nombre = QUE_OPERA[lugar] || lugar;
-    const suyos = x.items.filter((it) => (it.lugar || 'Otro') === lugar && it.m !== 'otros' && Math.abs(fin(it)) >= 0.05).sort((a, b) => fin(b) - fin(a)).slice(0, 12);
-    if (suyos.length >= 2) lista.append(plegado([nombre, y.g], suyos.map((it) => fila2(it.m, fin(it), 'merc'))));
-    else lista.append(fila2(nombre, y.g, 'lugar-tot'));
+    const nombre = QUE_OPERA[lugar] || lugar, pr = premioDe(CUENTA_DE[lugar]), tr = y.g < -0.005 && !!pr;
+    const suyos = x.items.filter((it) => (it.lugar || 'Otro') === lugar && it.m !== 'otros' && !(lugar === 'Hyperliquid' && it.m === 'ETH') && Math.abs(fin(it)) >= 0.05).sort((a, b) => fin(b) - fin(a)).slice(0, 12);
+    const extra = [...(y.otros && Math.abs(y.otros) >= 0.05 ? [fila2(lugar === 'Hyperliquid' ? 'Premios y fichas de antes' : 'Otros', y.otros, 'merc')] : []), ...(tr && pr.pen > 0 ? [fila2('🏆 Por cobrar', pr.pen, 'merc')] : [])];
+    if (suyos.length >= 2 || (suyos.length && extra.length) || extra.length >= 2) lista.append(plegado([nombre, y.g], [...suyos.map((it) => fila2(it.m, fin(it), 'merc')), ...extra], tr));
+    else lista.append(fila2(nombre, y.g, 'lugar-tot', tr));
   }
+  if (Math.abs(cupo) >= 0.005) lista.append(fila2('Cupo de pedidos', cupo));
   if (pasos.length) {
     const costo = pasos.reduce((s, p) => s + p[1], 0), dest = pasos.find((p) => p[1] > 0);
     lista.append(plegado([dest && !/^Billetera/.test(dest[0]) ? `Mover plata a ${dest[0]}` : 'Mover plata', costo], pasos.map(([l, v]) => fila2(l, v, 'merc'))));
@@ -2130,6 +2151,15 @@ function bloqueDonde() {
 }
 // Qué opera en cada lugar que no trae sus mercados (18/12): la cuenta aparte de Hyperliquid es la de NBA y toca HYPE.
 const QUE_OPERA = { 'Hyperliquid (cuenta aparte)': 'NBA y toca HYPE' };
+// 18/12 05:44, ella: «A las que estén en rojo pero tengan premio poneles un símbolo de premio al lado 🏆». De qué cuenta cobra
+// premio de Outcome cada renglón (0 principal, 1 aparte: el orden de «pc» en control-nube); premioDe junta lo de esas cuentas.
+const CUENTA_DE = { Hyperliquid: [0], 'Hyperliquid (cuenta aparte)': [1], 'Outcome toca': [0, 1], 'Outcome diario': [0] };
+function premioDe(cs) {
+  const p = PREM.d; if (!p || !Array.isArray(cs)) return null;
+  const pc = Array.isArray(p.pc) ? p.pc : null; if (!pc) return null;
+  let cob = 0, pen = 0; for (const i of cs) { const x = pc[i]; if (Array.isArray(x)) { cob += +x[0] || 0; pen += +x[1] || 0; } }
+  return cob > 0 || pen > 0 ? { cob, pen } : null;
+}
 // «Ahora» a la vista (18/12): nombre, estado en una o dos palabras y, si se sabe, su número.
 function tarjetaAhora(fs) {
   const caja = el('section', { class: 'tarjeta donde', 'aria-label': 'Ahora' }, el('h3', {}, 'Ahora'));
@@ -2138,7 +2168,7 @@ function tarjetaAhora(fs) {
   const corto = { Operando: 'operando', 'En pausa': 'en pausa', Parado: 'parado' };
   caja.append(el('ul', { class: 'ops' }, ...[...fs].sort((a, b) => orden[a.e] - orden[b.e]).map((f) => el('li', {},
     el('span', { class: 'que' }, f.n, ' ', el('span', { class: 'badge-est ' + cls[f.e] }, corto[f.e])),
-    el('span', { class: 'res ' + (f.res == null ? '' : clase(f.res)) }, f.res == null ? '' : usd(f.res))))));
+    el('span', { class: 'res ' + (f.res == null ? '' : clase(f.res)) }, f.res == null ? '' : usd(f.res), ...(f.res != null && f.res < -0.005 && premioDe(CUENTA_DE[f.n]) ? [' 🏆'] : []))))));
   return caja;
 }
 // Lo que cambió la plata de cada lugar sin una operación, desde las 00:00. De la PC o el servidor llega «lb» (armarDia,
@@ -2818,6 +2848,25 @@ async function traerDesde(cuenta, desde) {
   if (!r.entero) completo = false;   // quedaron páginas sin leer: lo sumado no es todo, y no se guarda como día terminado
   return r.fills;
 }
+// 18/12: lo que entró (+) o salió (−) de la cuenta principal hoy por envíos, retiros y depósitos (no las operaciones ni los
+// pasos entre perps y spot de la misma cuenta). null mientras no se leyó.
+const LIBRO_HL = { v: null, t: 0, dia: 0 };
+const PAGA_PREMIOS = '0xe11a405e62cff89a4148a6d5c345be8646705b8d';   // la cuenta de Outcome que paga los premios (visto el 17 y 18/12)
+function movidoHoy(j, cuenta, dia0) {
+  const yo = String(cuenta).toLowerCase(); let s = 0;
+  for (const x of j) {
+    const d = x && x.delta; if (!d || !(x.time >= dia0)) continue;
+    const usd = (v) => (Number.isFinite(+v) ? +v : 0);
+    if (d.type === 'deposit') s += usd(d.usdc);
+    else if (d.type === 'withdraw') s -= usd(d.usdc) + usd(d.fee);
+    else if (d.type === 'send' || d.type === 'spotTransfer') {
+      const v = usd(d.usdcValue ?? d.usdc ?? d.amount), de = String(d.user || '').toLowerCase(), a = String(d.destination || '').toLowerCase();
+      if (de === PAGA_PREMIOS) continue;   // los premios de Outcome llegan así: son ganancia, no plata movida
+      if (de === yo && a !== yo) s -= v + usd(d.fee); else if (a === yo && de !== yo) s += v;
+    } else if (d.type === 'subAccountTransfer') { const v = usd(d.usdc); if (String(d.user || '').toLowerCase() === yo) s -= v; else if (String(d.destination || '').toLowerCase() === yo) s += v; }
+  }
+  return s;
+}
 async function leerFills(cuenta) {
   if (!fillsMem) { base = cargarLibro(cuenta); completo = true; fillsMem = await traerDesde(cuenta, base.hasta); return fillsMem; }
   const desde = fillsMem.reduce((m, f) => Math.max(m, f.time), base.hasta);
@@ -2858,6 +2907,12 @@ async function actualizar(cuenta) {
       leerFills(cuenta),
     ]);
     const perp = { assetPositions: perps.flatMap((x) => x.assetPositions || []) };
+    // 18/12: la plata que salió o entró de la cuenta hoy (envíos, retiros, depósitos), del libro de movimientos de la bolsa: así
+    // «Mover plata» lleva sólo lo que se movió, y lo demás que cambió la cuenta queda en su renglón. Un pedido cada 10 minutos.
+    if (Date.now() - LIBRO_HL.t >= 10 * 60000 || LIBRO_HL.dia !== inicioDelDia()) {
+      const dia0 = inicioDelDia();
+      try { const j = await pedir({ type: 'userNonFundingLedgerUpdates', user: cuenta, startTime: dia0 }); if (Array.isArray(j)) { LIBRO_HL.v = movidoHoy(j, cuenta, dia0); LIBRO_HL.dia = dia0; LIBRO_HL.t = Date.now(); } } catch { LIBRO_HL.t = Date.now() - 8 * 60000; }
+    }
     // 01/12: si en la cuenta hay fichas que no son dólares (hoy, menos de 1 USD de HYPE), se valúan al precio de hoy, como hace
     // total-de-todo.mjs. Un pedido más cada 10 minutos, y sólo si hay alguna. Si no se puede leer el precio, queda el de
     // antes; si nunca se leyó, la página dice de qué ficha le falta el precio y no la suma.
