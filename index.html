@@ -1934,6 +1934,10 @@ function otcPoner(r, t) {
   OTC.dato = r; OTC.recibido = t; OTC.merc = new Map();
   const pm = r.prem; PREM.d = pm && typeof pm === 'object' && Number.isFinite(pm.cob) && Number.isFinite(pm.pen) && Array.isArray(pm.l) ? { cob: pm.cob, pen: pm.pen, l: pm.l.filter((x) => Array.isArray(x) && x.length === 3 && Number.isFinite(x[1])).map(([n, v, c]) => [String(n).slice(0, 40), v, c ? 1 : 0]), ...(Array.isArray(pm.pc) ? { pc: pm.pc.slice(0, 4).map((x) => (Array.isArray(x) ? [+x[0] || 0, +x[1] || 0] : [0, 0])) } : {}) } : null;   // (17/12) los premios de Outcome; (18/12) pc: por cuenta
   for (const c of r.c) for (const id of Array.isArray(c.m) ? c.m : []) OTC.merc.set(Number(id), String(c.k || c.n));
+  // (18/12) lo nuevo de Outcome que no es «toca» (la escalera de diarios, el vigía de mercados nuevos): sus mercados llevan su
+  // nombre (sin «Toca ·») y en «Dónde operó hoy» van en su propio renglón
+  OTC.extra = new Map();
+  for (const x of Array.isArray(r.x) ? r.x : []) for (const id of Array.isArray(x?.m) ? x.m : []) OTC.extra.set(Number(id), String(x.n).slice(0, 24));
 }
 function otcCargar() {
   if (OTC.cargado) return; OTC.cargado = true;
@@ -1961,7 +1965,9 @@ function mirarOtc() {
 function etiquetaOtc(m, corto = false) {
   const s = String(m); if (!s.startsWith('#')) return '';
   otcCargar();
-  const k = OTC.merc.get(Math.floor(Number(s.slice(1)) / 10));
+  const id = Math.floor(Number(s.slice(1)) / 10), x = OTC.extra && OTC.extra.get(id);
+  if (x) return x;
+  const k = OTC.merc.get(id);
   return k ? (corto ? 'Toca · ' : 'Outcome toca · ') + k : '';
 }
 const otcCls = (e) => (/^Activa/.test(e) ? 'est-ok' : /^Frenad/.test(e) ? 'est-err' : 'est-q');
@@ -2091,7 +2097,8 @@ function bloqueDonde() {
   const k = cuentas(), x = datosDelDia(k), fin = (it) => it.V[it.V.length - 1];
   const por = new Map();
   for (const it of x.items) {
-    const lugar = it.lugar || 'Otro', y = por.get(lugar) || { g: 0, top: null };
+    // (18/12) los mercados de la escalera de diarios son de la cuenta principal, pero van en su propio renglón (la suma no cambia)
+    const lugar = it.lugar === 'Hyperliquid' && /^Escalera/.test(it.m) ? 'Escalera de diarios' : it.lugar || 'Otro', y = por.get(lugar) || { g: 0, top: null };
     y.g += fin(it); if (!y.top || Math.abs(fin(it)) > Math.abs(fin(y.top))) y.top = it; por.set(lugar, y);
   }
   const filas = [...por].filter(([, y]) => Math.abs(y.g) >= 0.005).sort((a, b) => b[1].g - a[1].g);
@@ -2130,7 +2137,8 @@ function bloqueDonde() {
   const lista = el('ul', { class: 'ops' });
   for (const [lugar, y] of filas2) {
     const nombre = QUE_OPERA[lugar] || lugar, pr = premioDe(CUENTA_DE[lugar]), tr = y.g < -0.005 && !!pr;
-    const suyos = x.items.filter((it) => (it.lugar || 'Otro') === lugar && it.m !== 'otros' && !(lugar === 'Hyperliquid' && it.m === 'ETH') && Math.abs(fin(it)) >= 0.05).sort((a, b) => fin(b) - fin(a)).slice(0, 12);
+    const lugarDe = (it) => (it.lugar === 'Hyperliquid' && /^Escalera/.test(it.m) ? 'Escalera de diarios' : it.lugar || 'Otro');
+    const suyos = x.items.filter((it) => lugarDe(it) === lugar && it.m !== 'otros' && !(lugar === 'Hyperliquid' && it.m === 'ETH') && Math.abs(fin(it)) >= 0.05).sort((a, b) => fin(b) - fin(a)).slice(0, 12);
     const extra = [...(y.otros && Math.abs(y.otros) >= 0.05 ? [fila2(lugar === 'Hyperliquid' ? 'Premios y fichas de antes' : 'Otros', y.otros, 'merc')] : []), ...(tr && pr.pen > 0 ? [fila2('🏆 Por cobrar', pr.pen, 'merc')] : [])];
     if (suyos.length >= 2 || (suyos.length && extra.length) || extra.length >= 2) lista.append(plegado([nombre, y.g], [...suyos.map((it) => fila2(it.m, fin(it), 'merc')), ...extra], tr));
     else lista.append(fila2(nombre, y.g, 'lugar-tot', tr));
@@ -2153,7 +2161,7 @@ function bloqueDonde() {
 const QUE_OPERA = { 'Hyperliquid (cuenta aparte)': 'NBA y toca HYPE' };
 // 18/12 05:44, ella: «A las que estén en rojo pero tengan premio poneles un símbolo de premio al lado 🏆». De qué cuenta cobra
 // premio de Outcome cada renglón (0 principal, 1 aparte: el orden de «pc» en control-nube); premioDe junta lo de esas cuentas.
-const CUENTA_DE = { Hyperliquid: [0], 'Hyperliquid (cuenta aparte)': [1], 'Outcome toca': [0, 1], 'Outcome diario': [0] };
+const CUENTA_DE = { Hyperliquid: [0], 'Hyperliquid (cuenta aparte)': [1], 'Outcome toca': [0, 1], 'Outcome diario': [0], 'Escalera de diarios': [0], 'Mercados nuevos': [1] };
 function premioDe(cs) {
   const p = PREM.d; if (!p || !Array.isArray(cs)) return null;
   const pc = Array.isArray(p.pc) ? p.pc : null; if (!pc) return null;
@@ -2167,7 +2175,7 @@ function tarjetaAhora(fs) {
   const orden = { Operando: 0, 'En pausa': 1, Parado: 2 }, cls = { Operando: 'est-ok', 'En pausa': 'est-q', Parado: 'est-err' };
   const corto = { Operando: 'operando', 'En pausa': 'en pausa', Parado: 'parado' };
   caja.append(el('ul', { class: 'ops' }, ...[...fs].sort((a, b) => orden[a.e] - orden[b.e]).map((f) => el('li', {},
-    el('span', { class: 'que' }, f.n, ' ', el('span', { class: 'badge-est ' + cls[f.e] }, corto[f.e])),
+    el('span', { class: 'que' }, f.n, ' ', el('span', { class: 'badge-est ' + cls[f.e] }, f.et || corto[f.e])),
     el('span', { class: 'res ' + (f.res == null ? '' : clase(f.res)) }, f.res == null ? '' : usd(f.res), ...(f.res != null && f.res < -0.005 && premioDe(CUENTA_DE[f.n]) ? [' 🏆'] : []))))));
   return caja;
 }
@@ -2222,6 +2230,11 @@ function filasAhora() {
   if (o && o.c.length) {
     const vivas = o.c.filter((c) => c.e !== 'Parada'), act = vivas.filter((c) => /^Activa/.test(c.e)).length;
     out.push({ n: 'Outcome toca', e: act ? 'Operando' : vivas.length ? 'En pausa' : 'Parado', mas: `${act} de ${o.c.length} copias activas · lo de hoy, sin el premio`, res: o.c.reduce((s, c) => s + (Number(c.hoy) || 0), 0) });
+  }
+  // (18/12) la escalera de diarios y el vigía de mercados nuevos (llegan con «toca», en «x»): nombre, estado corto y lo de hoy
+  for (const x of o && Array.isArray(o.x) ? o.x : []) {
+    if (!x || typeof x.n !== 'string' || !['Operando', 'En pausa', 'Parado'].includes(x.e)) continue;
+    out.push({ n: x.n.slice(0, 24), e: x.e, et: typeof x.et === 'string' ? x.et.slice(0, 20) : '', mas: '', res: Number.isFinite(x.hoy) ? x.hoy : null });
   }
   return out;
 }
