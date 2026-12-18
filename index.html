@@ -596,7 +596,7 @@ const TOPE_DIA_BASE = 27, TOPE_TOTAL = 108, POSICION_MAX = 605, ORDENES_MAX = 7;
 // 14/12 07:35: −75 el 14 y el 15/12 (etapa de plata de Outcome «dejar»); el 16 vuelve solo a −27.
 // 15/12 00:00: se calcula en cada uso (antes una constante de cuando se abrió la página: abierta el 14, a las 00:00 del 15 seguía
 // diciendo «Tope −75»).
-const topeDiaHoy = () => (['2026-12-14'].includes(new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)) ? 75 : TOPE_DIA_BASE);   // 08:41: sólo hoy
+const topeDiaHoy = () => { const d = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); return ['2026-12-14'].includes(d) ? 75 : ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'].includes(d) ? 60 : TOPE_DIA_BASE; };   // 18/12: igual que topeDiaVigente del freno (−60 del 17 al 20/12, REGLA-topes-solos)
 // 11/12/2026: la alarma de «más posición de lo permitido» no cuenta las cuatro patas del carry de SOXL/SOXS (motor/carry: tapadas,
 // hasta ~262 por pata con el escalón de 250); ellas tienen su propio techo. En la apertura de EE.UU. (09:29 a 09:37 de NY, días
 // hábiles) se suma lo que puede abrir la apertura (46 órdenes de hasta 100 USD).
