@@ -1461,7 +1461,20 @@ function datosEscalaObjetivos() {
     const pct = promReal != null ? Math.max(0, Math.min(100, Math.round((promReal / m.metaDia) * 100))) : 0;
     return { ...m, estado, dias, promReal, pct };
   });
-  const pctTotal = Math.round(etapas.reduce((s, e) => s + e.pct, 0) / etapas.length);
+  // 18/12 (ella, Sala PED-155): «a medida que nos acercamos o alejamos del objetivo cubrí zonas o despintá. Las de etapas
+  // siguientes primero tienen que cubrir las anteriores antes de pintar su etapa». El oro es UNO: lo ganado desde el día 1
+  // (16/12) contra la meta de cada etapa (meta por día × sus días), en orden: la etapa 2 se pinta recién con la 1 llena, y si
+  // lo ganado baja, se despinta desde arriba. La 5 no tiene fin: se cuenta con 10 días a 1.000.
+  let ganado = 0;
+  for (const g of porDia.values()) ganado += g;
+  let resto = Math.max(0, ganado), metaTotal = 0;
+  for (const e of etapas) {
+    const dias = e.fin === '2099-12-31' ? 10 : Math.round((inicioDe(e.fin) - inicioDe(e.inicio)) / 86400e3) + 1;
+    e.metaEtapa = e.metaDia * dias; metaTotal += e.metaEtapa;
+    const usa = Math.min(resto, e.metaEtapa); resto -= usa;
+    e.pct = Math.round((usa / e.metaEtapa) * 100);
+  }
+  const pctTotal = metaTotal > 0 ? Math.max(0, Math.min(100, Math.round((Math.max(0, ganado) / metaTotal) * 100))) : 0;
   const actual = etapas.find((e) => e.estado === 'actual') || etapas[0];
   return { etapas, hoyDia, actual, pctTotal };
 }
