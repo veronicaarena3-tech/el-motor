@@ -1338,15 +1338,46 @@ const monto = (x) => [el('span', { class: 'nw' }, usd(x).replace(' USD', '')), '
 // 17/12 (ella: «Esta información debería verse de alguna manera en el motor»): LOS PREMIOS DE OUTCOME, debajo de «Hoy». Cobrados
 // hoy (ya están dentro de «Hoy») y por cobrar (todavía no). Los arma control-nube (motor2) con la API pública de pagos de
 // Outcome y vienen en la respuesta «toca» (r.prem = { cob, pen, l: [[mercado, usd, 1|0]] }), sin las direcciones.
-const PREM = { d: null, abierto: false };
+const PREM = { d: null, abierto: false, e: null };
+// (22/12, ella: «Se puede saber la noche anterior cuánto van a ser los premios?») EL PREMIO ESTIMADO, también en «toca» (r.pe,
+// lo arma motor/outcome-premios/premios-estimados.mjs en motor2): { c: [día UTC cerrado, estimado, pagado], h: [día UTC que
+// corre, estimado], p?: [días comparados, error medio %] }. Outcome paga lo de cada día UTC (de 21:00 a 21:00 acá) a la mañana
+// siguiente. Una sola cosa en la línea: el día cerrado y sin pagar todavía («para mañana» hasta las 00:00, después «llegan
+// hoy»); si ya empezó a pagarse, lo que va del día que corre («hoy van»).
+const diaIso = (x) => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
+function premioEstimadoDe(pe) {
+  if (!pe || typeof pe !== 'object' || !Array.isArray(pe.c) || !Array.isArray(pe.h)) return null;
+  const [dc, ec, pc] = pe.c, [dh, eh] = pe.h;
+  if (!diaIso(dc) || !diaIso(dh) || ![ec, pc, eh].every((v) => Number.isFinite(v) && v >= 0)) return null;
+  const p = Array.isArray(pe.p) && Number.isInteger(pe.p[0]) && pe.p[0] > 0 && Number.isFinite(pe.p[1]) && pe.p[1] >= 0 ? [pe.p[0], Math.round(pe.p[1])] : null;
+  return { c: [dc, ec, pc], h: [dh, eh], p };
+}
+// «~67 USD»: un estimado no lleva centavos (con menos de 10, un decimal)
+const aprox = (v) => '~' + v.toLocaleString('es-AR', { maximumFractionDigits: v >= 10 ? 0 : 1 }) + ' USD';
+function lineaEstimado(e, ahora = Date.now()) {
+  if (!e || !(ahora - (PREM.et || 0) < 2 * 3600e3)) return null;   // uno guardado de hace más de 2 h, no (pudo cambiar de día)
+  const [dc, ec, pc] = e.c, [, eh] = e.h;
+  if (ec >= 0.05 && !(pc > 0)) return (diaDe(ahora) === dc ? 'para mañana ' : 'llegan hoy ') + aprox(ec) + ' (estimado)';
+  if (eh >= 0.05) return 'hoy van ' + aprox(eh) + ' (estimado)';
+  return null;
+}
 function bloquePremios() {
-  const p = PREM.d; if (!p || !(p.cob > 0 || p.pen > 0)) return null;
+  const p = PREM.d, cobra = !!p && (p.cob > 0 || p.pen > 0), est = lineaEstimado(PREM.e);
+  if (!cobra && !est) return null;
   const caja = el('details', { class: 'premios' });
   if (PREM.abierto) caja.open = true; caja.addEventListener('toggle', () => { PREM.abierto = caja.open; });   // no se cierra solo al repintar
-  caja.append(el('summary', {}, '🏆 Premios de Outcome: ', el('b', {}, 'cobrados hoy ' + usd(p.cob)), ' · por cobrar ' + usd(p.pen)));
-  const ul = el('ul', { class: 'ops premios-l' });
-  for (const [n, v, c] of p.l) ul.append(el('li', {}, el('span', { class: 'que' }, n, el('span', { class: 'gris' }, c ? 'cobrado hoy' : 'por cobrar')), el('span', { class: 'res ' + (c ? 'gana' : '') }, usd(v))));
-  caja.append(ul, el('p', { class: 'chica' }, 'Lo cobrado ya está sumado en «Hoy». Lo que falta cobrar se suma cuando Outcome lo paga.'));
+  const linea = cobra ? [el('b', {}, 'cobrados hoy ' + usd(p.cob)), ' · por cobrar ' + usd(p.pen), ...(est ? [' · ' + est] : [])] : [est];
+  caja.append(el('summary', {}, '🏆 Premios de Outcome: ', ...linea));
+  if (cobra) {
+    const ul = el('ul', { class: 'ops premios-l' });
+    for (const [n, v, c] of p.l) ul.append(el('li', {}, el('span', { class: 'que' }, n, el('span', { class: 'gris' }, c ? 'cobrado hoy' : 'por cobrar')), el('span', { class: 'res ' + (c ? 'gana' : '') }, usd(v))));
+    caja.append(ul, el('p', { class: 'chica' }, 'Lo cobrado ya está sumado en «Hoy». Lo que falta cobrar se suma cuando Outcome lo paga.'));
+  }
+  // lo bien que estima: lo dicho contra lo pagado, en los últimos días (el registro diario de motor2)
+  const pr = PREM.e?.p;
+  if (est || pr) caja.append(el('p', { class: 'chica premios-prec' }, pr
+    ? `Lo estimado erró ${pr[1]} % de promedio en ${pr[0] === 1 ? 'el último día' : `los últimos ${pr[0]} días`}.`
+    : 'Todavía no hay días para comparar lo estimado con lo pagado.'));
   return caja;
 }
 function bloquePlata() {
@@ -1984,6 +2015,7 @@ const OTC = { dato: null, recibido: 0, pidiendo: false, pedido: 0, sinRespuesta:
 const otcBien = (r) => !!r && typeof r === 'object' && r.v === 1 && Array.isArray(r.c) && r.c.every((c) => c && typeof c === 'object' && typeof c.n === 'string' && typeof c.e === 'string');
 function otcPoner(r, t) {
   OTC.dato = r; OTC.recibido = t; OTC.merc = new Map();
+  PREM.e = premioEstimadoDe(r.pe); PREM.et = t;   // (22/12) el premio estimado
   const pm = r.prem; PREM.d = pm && typeof pm === 'object' && Number.isFinite(pm.cob) && Number.isFinite(pm.pen) && Array.isArray(pm.l) ? { cob: pm.cob, pen: pm.pen, l: pm.l.filter((x) => Array.isArray(x) && x.length === 3 && Number.isFinite(x[1])).map(([n, v, c]) => [String(n).slice(0, 40), v, c ? 1 : 0]), ...(Array.isArray(pm.pc) ? { pc: pm.pc.slice(0, 4).map((x) => (Array.isArray(x) ? [+x[0] || 0, +x[1] || 0] : [0, 0])) } : {}) } : null;   // (17/12) los premios de Outcome; (18/12) pc: por cuenta
   for (const c of r.c) for (const id of Array.isArray(c.m) ? c.m : []) OTC.merc.set(Number(id), String(c.k || c.n));
   // (18/12) lo nuevo de Outcome que no es «toca» (la escalera de diarios, el vigía de mercados nuevos): sus mercados llevan su
