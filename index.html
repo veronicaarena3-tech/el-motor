@@ -311,7 +311,8 @@ form.cuenta button { margin-top: 12px; width: 100%; min-height: 88px; font-size:
 .cofre-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 4px; }
 .cofre-tit { font-size: var(--f17); font-weight: 700; color: var(--texto); margin: 0; }
 .cofre-pill { background: var(--ambar-fondo); color: var(--ambar); border: 1px solid var(--cab-borde); border-radius: 999px; padding: 3px 10px; font-size: var(--f15); font-weight: 700; white-space: nowrap; }
-.cofre-sub { font-size: var(--f15); color: var(--suave); margin: 2px 0 6px; line-height: 1.35; }
+.cofre-sub { font-size: var(--f17); color: var(--texto); margin: 2px 0; line-height: 1.35; }
+.cofre-sub b { font-variant-numeric: tabular-nums; }
 .cofre-svg { display: block; width: 100%; max-width: 340px; height: auto; margin: 4px auto 8px; overflow: visible; }
 .cofre-svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; }
 .cofre-lista { margin-top: 6px; border: 0; border-radius: 0; background: none; }
@@ -613,7 +614,7 @@ const TOPE_DIA_BASE = 27, TOPE_TOTAL = 108, POSICION_MAX = 605, ORDENES_MAX = 7;
 // 14/12 07:35: −75 el 14 y el 15/12 (etapa de plata de Outcome «dejar»); el 16 vuelve solo a −27.
 // 15/12 00:00: se calcula en cada uso (antes una constante de cuando se abrió la página: abierta el 14, a las 00:00 del 15 seguía
 // diciendo «Tope −75»).
-const topeDiaHoy = () => { const d = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); return d === '2026-12-23' ? 65 : ['2026-12-14'].includes(d) ? 75 : ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'].includes(d) ? 60 : d >= '2026-12-22' && d <= '2026-12-31' ? 50 : TOPE_DIA_BASE; };   // 22/12: −50 del 22 al 31/12 (TODO_50 del freno). 18/12: igual que topeDiaVigente del freno (−60 del 17 al 20/12, REGLA-topes-solos)
+const topeDiaHoy = () => { const d = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); return d === '2026-12-23' ? 80 : ['2026-12-14'].includes(d) ? 75 : ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'].includes(d) ? 60 : d >= '2026-12-22' && d <= '2026-12-31' ? 50 : TOPE_DIA_BASE; };   // 22/12: −50 del 22 al 31/12 (TODO_50 del freno). 18/12: igual que topeDiaVigente del freno (−60 del 17 al 20/12, REGLA-topes-solos)
 // 11/12/2026: la alarma de «más posición de lo permitido» no cuenta las cuatro patas del carry de SOXL/SOXS (motor/carry: tapadas,
 // hasta ~262 por pata con el escalón de 250); ellas tienen su propio techo. En la apertura de EE.UU. (09:29 a 09:37 de NY, días
 // hábiles) se suma lo que puede abrir la apertura (46 órdenes de hasta 100 USD).
@@ -626,9 +627,8 @@ function enApertura(t = Date.now()) {
   const m = +p.hour * 60 + +p.minute; return m >= 9 * 60 + 29 && m <= 9 * 60 + 37;
 }
 const OBJETIVO_DIA = 100;   // 04/12 (ella): meta 100 USD por día (30 USD es el mínimo aceptable)
-// 08/12 (cuentas()): arriba va la caja; si se aparta del freno en más de un día de tope, es plata sin anotar o en viaje (02/12) y
-// arriba va el freno. Lo que la caja lleva de más o de menos que el freno se dice desde 1 USD (los centavos no importan).
-const DESVIO_CAJA = TOPE_DIA_BASE, ABIERTO_MIN = 1;
+// 08/12 (cuentas()): si la caja se aparta del freno en más de un día de tope, es plata sin anotar o en viaje (02/12) y se avisa.
+const DESVIO_CAJA = TOPE_DIA_BASE;
 const app = document.getElementById('app');
 const zona = { timeZone: 'America/Argentina/Buenos_Aires' };
 const usd = (x) => (x <= -0.005 ? '−' : x >= 0.005 ? '+' : '') + Math.abs(x).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD';
@@ -1316,22 +1316,23 @@ function cuentas() {
   if (caja && !falta.length && plataHL.sinSubs && (fz ? Math.min(total - fz.total, hoy == null ? 0 : hoy - fz.dia) : hoy ?? 0) < -DESVIO_CAJA) falta.push(SIN_SUBS);
   const hlEntera = !plataHL.falta.length && !falta.includes(SIN_SUBS), incompleta = !!caja && falta.length > 0;
   if (incompleta) { hoy = null; total = null; hay = fz ? caja.entro + fz.total : null; avisos.length = 0; }
-  let porCaja = null, enViaje = 0, abierto = 0, deCaja = !!caja && !incompleta;
+  // 23/12 01:32 · «HOY» ES EL DEL FRENO, SIEMPRE EL MISMO (ella vio «Hoy va −56,66», «Hoy −35,09» y «Abierto: +21,57» juntos). Por caja
+  // daba menos pérdida que la real: la base era la foto de las 23:51 (368,64; a las 00:00 había 382,56) y las fichas de Outcome iban
+  // al medio de un libro vacío (compran a 0,37, venden a 0,76). El freno mira a las 00:00 en punto, cada minuto, y al precio de la
+  // bolsa. La caja queda para la plata que hay, y para «Hoy» sólo si no hay dato de hoy del freno o quedó viejo.
+  let porCaja = null, enViaje = 0, deCaja = !!caja && !incompleta;
   if (fz) {
     porCaja = caja && !incompleta ? total : null;
     if (porCaja != null) enViaje = porCaja - fz.total;
-    const hoyCaja = porCaja != null ? hoy : null, difHoy = hoyCaja != null ? hoyCaja - fz.dia : 0;
-    deCaja = porCaja != null && (!fz.fresco || (Math.abs(enViaje) <= DESVIO_CAJA && Math.abs(difHoy) <= DESVIO_CAJA));
+    deCaja = porCaja != null && (!fz.fresco || Math.abs(enViaje) <= DESVIO_CAJA);
     if (deCaja) {
-      if (hoyCaja == null) { hoy = fz.dia; avisos.splice(0, avisos.length, ...avisos.filter((t) => !/00:00/.test(t)), 'Hoy: sólo lo cerrado'); }
-      else if (fz.fresco && Math.abs(difHoy) >= ABIERTO_MIN) { abierto = difHoy; avisos.push(`Abierto: ${usd(abierto)}`); }
+      if (hoy == null || fz.fresco || !N.fresco) { hoy = fz.dia; avisos.splice(0, avisos.length, ...avisos.filter((t) => !/^Hoy: /.test(t)), ...(N.fresco && !fz.fresco ? [`Dato de ${cuandoEs(fz.t)}`] : [])); }
     } else {
       hoy = fz.dia; total = fz.total;
       avisos.length = 0;   // lo de la base de las 00:00, los lugares sin dato y los precios cambian la caja, no estos números
       if (!N.fresco && N.recibido) avisos.push(`Otros lugares: dato de ${cuandoEs(N.recibido)}`);
       else if (!fz.fresco) avisos.push(`Dato de ${cuandoEs(fz.t)}`);
-      const d = Math.abs(enViaje) > DESVIO_CAJA ? enViaje : difHoy;
-      if (porCaja != null) avisos.push(`${d > 0 ? 'Sin anotar / en viaje' : 'En viaje / sin anotar'}: ${d > 0 ? '+' : '−'}${dos(Math.abs(d))} USD`);
+      if (porCaja != null) avisos.push(`${enViaje > 0 ? 'Sin anotar / en viaje' : 'En viaje / sin anotar'}: ${enViaje > 0 ? '+' : '−'}${dos(Math.abs(enViaje))} USD`);
     }
   }
   // «Quedan»: lo que falta para el tope total, todos los lugares sumados (con el freno, el suyo: con ese número frena). El tope de
@@ -1339,7 +1340,7 @@ function cuentas() {
   const totalTope = fz ? fz.total : total, hoyTope = fz ? fz.dia : hoy;
   // 16/12: sin el Math.min(0, …) de antes: con el total en +112 decía «quedan 108» cuando el freno (T ≤ −108) estaba a 220.
   const quedan = totalTope == null ? null : Math.max(0, TOPE_TOTAL + totalTope), maxHL = Math.max(0, Math.min(topeDiaHoy(), Math.max(0, -plataHL.dia) + (quedan ?? TOPE_TOTAL)));
-  return { n, ls, conX, caja, falta, incompleta, hlEntera, anotada, fee, feePor, sinContar, topes, hoy, total, hay, baseT, avisos, quedan, maxHL, fz, porCaja, enViaje, abierto, deCaja, totalTope, hoyTope };
+  return { n, ls, conX, caja, falta, incompleta, hlEntera, anotada, fee, feePor, sinContar, topes, hoy, total, hay, baseT, avisos, quedan, maxHL, fz, porCaja, enViaje, deCaja, totalTope, hoyTope };
 }
 const LEYENDO = 'Leyendo…';   // 22/12: en lugar de un número que no se pudo leer entero
 // Un monto con su signo; el número no se parte y «USD» puede bajar al renglón siguiente (letra al doble en un teléfono chico).
@@ -1359,28 +1360,32 @@ function premioEstimadoDe(pe) {
   const [dc, ec, pc] = pe.c, [dh, eh] = pe.h;
   if (!diaIso(dc) || !diaIso(dh) || ![ec, pc, eh].every((v) => Number.isFinite(v) && v >= 0)) return null;
   const p = Array.isArray(pe.p) && Number.isInteger(pe.p[0]) && pe.p[0] > 0 && Number.isFinite(pe.p[1]) && pe.p[1] >= 0 ? [pe.p[0], Math.round(pe.p[1])] : null;
-  return { c: [dc, ec, pc], h: [dh, eh], p };
+  const k = Array.isArray(pe.k) && pe.k.length === 2 && pe.k.every((v) => Number.isFinite(v) && v >= 0) ? pe.k : null;   // (23/12) ya confirmado: [llegó, falta]
+  return { c: [dc, ec, pc], h: [dh, eh], p, k };
 }
 // «~67 USD»: un estimado no lleva centavos (con menos de 10, un decimal)
 const aprox = (v) => '~' + v.toLocaleString('es-AR', { maximumFractionDigits: v >= 10 ? 0 : 1 }) + ' USD';
-function lineaEstimado(e, ahora = Date.now()) {
+function lineaEstimado(e, confirmado = false, ahora = Date.now()) {
   if (!e || !(ahora - (PREM.et || 0) < 2 * 3600e3)) return null;   // uno guardado de hace más de 2 h, no (pudo cambiar de día)
   const [dc, ec, pc] = e.c, [, eh] = e.h;
-  if (ec >= 0.05 && !(pc > 0)) return (diaDe(ahora) === dc ? 'para mañana ' : 'llegan hoy ') + aprox(ec) + ' (estimado)';
+  // (23/12) con los premios de ese día confirmados (llegados o por llegar), su estimado no se muestra más
+  if (ec >= 0.05 && !(pc > 0) && !e.k && !(confirmado && diaDe(ahora) !== dc)) return (diaDe(ahora) === dc ? 'para mañana ' : 'llegan hoy ') + aprox(ec) + ' (estimado)';
   if (eh >= 0.05) return 'hoy van ' + aprox(eh) + ' (estimado)';
   return null;
 }
 function bloquePremios() {
-  const p = PREM.d, cobra = !!p && (p.cob > 0 || p.pen > 0), est = lineaEstimado(PREM.e);
+  const p = PREM.d, cobra = !!p && (p.cob > 0 || p.pen > 0), est = lineaEstimado(PREM.e, cobra);
   if (!cobra && !est) return null;
   const caja = el('details', { class: 'premios' });
   if (PREM.abierto) caja.open = true; caja.addEventListener('toggle', () => { PREM.abierto = caja.open; });   // no se cierra solo al repintar
-  const linea = cobra ? [el('b', {}, 'cobrados hoy ' + usd(p.cob)), ' · por cobrar ' + usd(p.pen), ...(est ? [' · ' + est] : [])] : [est];
+  const linea = cobra ? [el('b', {}, 'confirmados hoy ' + usd(p.cob + p.pen)), p.pen > 0 ? ' · llegaron ' + usd(p.cob) + ' · faltan ' + usd(p.pen) : ' · ya llegaron todos', ...(est ? [' · ' + est] : [])] : [est];
   caja.append(el('summary', {}, '🏆 Premios de Outcome: ', ...linea));
   if (cobra) {
+    if (p.cu?.length > 1) caja.append(el('ul', { class: 'ops premios-l premios-cu' }, ...p.cu.map(([n, a, b]) => el('li', {}, el('span', { class: 'que' }, n, el('span', { class: 'gris' }, !(b > 0) ? 'llegó' : a > 0 ? `llegó ${usd(a)} · falta ${usd(b)}` : 'falta')), el('span', { class: 'res ' + (b > 0 ? '' : 'gana') }, usd(a + b))))));
     const ul = el('ul', { class: 'ops premios-l' });
-    for (const [n, v, c] of p.l) ul.append(el('li', {}, el('span', { class: 'que' }, n, el('span', { class: 'gris' }, c ? 'cobrado hoy' : 'por cobrar')), el('span', { class: 'res ' + (c ? 'gana' : '') }, usd(v))));
-    caja.append(ul, el('p', { class: 'chica' }, 'Lo cobrado ya está sumado en «Hoy». Lo que falta cobrar se suma cuando Outcome lo paga.'));
+    for (const [n, v, c] of p.l) ul.append(el('li', {}, el('span', { class: 'que' }, n, el('span', { class: 'gris' }, c ? 'llegó' : 'falta')), el('span', { class: 'res ' + (c ? 'gana' : '') }, usd(v))));
+    if (p.mas) ul.append(el('li', {}, el('span', { class: 'que' }, `Otros ${p.mas[0]}`), el('span', { class: 'res' }, usd(p.mas[1]))));
+    caja.append(ul, el('p', { class: 'chica' }, 'Lo que llegó ya está sumado en «Hoy». Lo que falta se suma cuando llega.'));
   }
   // lo bien que estima: lo dicho contra lo pagado, en los últimos días (el registro diario de motor2)
   const pr = PREM.e?.p;
@@ -1507,64 +1512,132 @@ const ESCALA_OBJETIVOS = [
   { id: 'e4', num: 4, parte: 'Cerradura real', fecha: '14/01', inicio: '2027-01-14', fin: '2027-01-23', titulo: 'Etapa 4', detalle: 'Día 30 · 400 USD/día', metaDia: 400 },
   { id: 'e5', num: 5, parte: 'Tapa y tesoro', fecha: '24/01', inicio: '2027-01-24', fin: '2099-12-31', titulo: '+1.000/día', detalle: 'Día 40 · más de 1.000 USD/día', metaDia: 1000 },
 ];
-function datosEscalaObjetivos() {
-  const hoyDia = grafAhora?.hoy || diaDe(Date.now());
-  const k = plataHL ? cuentas() : null;
-  const cajaPC = cajaDe(N.dato);
-  const delPC = cajaPC && Array.isArray(cajaPC.d)
-    ? new Map(cajaPC.d.filter((e) => Array.isArray(e) && e[0] >= 1 && typeof e[1] === 'number' && Number.isFinite(e[1])).map((e) => [Math.round(e[0]), e]))
-    : null;
-  const porDia = new Map();
-  if (grafAhora?.dias) {
-    for (let t = inicioDe(ESCALA_OBJETIVOS[0].inicio); t <= inicioDe(hoyDia); t += 86400e3) {
-      const d = diaDe(t + 12 * 3600e3);
-      const v = grafAhora.dias.get(d);
-      const base = { d, g: (v ? v.g : 0) + (d === hoyDia ? grafAhora.abierta : 0), n: v ? v.n : 0 };
-      const r = k ? diaDelMotor(base, hoyDia, grafAhora.abierta, k, delPC) : base;
-      if (Number.isFinite(r.g)) porDia.set(d, r.g);
+// 23/12 00:29 (ella: «Los objetivos son por monto del día, luego adelantar lo del 24 y 25 lo antes posible. Y luego cubrir lo que
+// no se pudo desde que iniciamos el 16/12 y que se vaya pintando el cofre de acuerdo a los logros»). Reemplaza el reparto del
+// 18/12 (la etapa 2 recién con la 1 llena). LO GANADO EN CADA DÍA SE REPARTE ASÍ:
+//   1. primero, la meta de ESE día (lo que le falte: puede estar adelantada);
+//   2. lo que sobra, al 24/12 y después al 25/12 (los días desde el 22/12, que es cuando lo dijo; antes, directo al punto 3);
+//   3. después, los días que faltaron desde el 16/12, del más viejo al más nuevo;
+//   4. con todo lleno, los días que siguen, en orden.
+//   Un día que pierde no pinta nada: lo perdido se saca de lo adelantado y, si no alcanza, de lo demás, siempre desde lo último
+//   que se pintó. Lo que no se pudo sacar queda debiendo y lo paga lo próximo que se gane. Así, lo pintado es siempre lo ganado
+//   en total desde el 16/12 (o cero).
+// repartirObjetivos y tramosObjetivos no leen nada (ni la página, ni el reloj, ni la red): motor/celu/prueba/probar-cofre.mjs las
+// saca de acá, entre las dos marcas, y las prueba solas.
+// ---- reparto: empieza ----
+const OBJ_DIA1 = ESCALA_OBJETIVOS[0].inicio, OBJ_ADELANTO = ['2026-12-24', '2026-12-25'], OBJ_ADELANTO_DESDE = '2026-12-22', OBJ_NADA = 1e-6;
+const diaMas = (d, n) => diaDe(inicioDe(d) + n * 86400e3 + 12 * 3600e3);
+const metaDelDia = (d) => ESCALA_OBJETIVOS.find((m) => d >= m.inicio && d <= m.fin)?.metaDia || 0;
+// tramos: [{ dias: ['2026-12-16'], g: 54.8 }, …], en orden. Un tramo es un día; o varios, si de ellos se sabe la suma y no cada uno.
+// Devuelve cuánto tiene cubierto cada día: Map día → usd.
+function repartirObjetivos(tramos) {
+  const cubierto = new Map(), pintado = []; let debe = 0;
+  for (const { dias, g } of tramos) {
+    const dia = dias[dias.length - 1];
+    if (g < 0) {
+      let perdio = -g;
+      const sacar = (cuales) => {
+        for (let i = pintado.length - 1; i >= 0 && perdio > OBJ_NADA; i--) {
+          const p = pintado[i]; if (!(p.usd > 0) || !cuales(p)) continue;
+          const x = Math.min(perdio, p.usd); p.usd -= x; perdio -= x; cubierto.set(p.d, cubierto.get(p.d) - x);
+        }
+      };
+      sacar((p) => p.d >= dia); sacar(() => true);   // primero lo adelantado; después, lo demás
+      debe += perdio; continue;
     }
-  } else if (k && k.hoy != null) {
-    porDia.set(hoyDia, k.hoy);
+    const paga = Math.min(debe, g); debe -= paga;
+    let queda = g - paga;
+    const pintar = (d) => {
+      const x = Math.min(queda, metaDelDia(d) - (cubierto.get(d) || 0)); if (!(x > OBJ_NADA)) return;
+      queda -= x; cubierto.set(d, (cubierto.get(d) || 0) + x); pintado.push({ d, usd: x });
+    };
+    dias.forEach(pintar);
+    if (dia >= OBJ_ADELANTO_DESDE) OBJ_ADELANTO.forEach(pintar);
+    for (let d = OBJ_DIA1; d < dia && queda > OBJ_NADA; d = diaMas(d, 1)) pintar(d);
+    for (let d = diaMas(dia, 1), n = 0; n < 4000 && queda > OBJ_NADA; d = diaMas(d, 1), n++) pintar(d);
   }
+  return cubierto;
+}
+// Los días desde el 16/12 hasta hoy, listos para repartir. dias: Map día → usd (los enteros) · hoy: lo de hoy · antes: lo ganado
+// del 16/12 a las 00:00 de hoy, todo junto. Los días que no llegaron van en un tramo solo, con lo que falta para «antes» (la suma
+// es exacta). null: no se sabe (sin lo de hoy, o con días que faltan y sin «antes»): se dice «Leyendo…».
+function tramosObjetivos({ hoyDia, hoy, dias, antes }) {
+  if (hoy == null || !Number.isFinite(hoy) || hoyDia < OBJ_DIA1) return null;
+  const tramos = [], sin = []; let suma = 0;
+  for (let d = OBJ_DIA1; d < hoyDia; d = diaMas(d, 1)) {
+    const g = dias.get(d);
+    if (Number.isFinite(g)) { suma += g; tramos.push({ dias: [d], g }); } else sin.push(d);
+  }
+  if (sin.length) {
+    if (antes == null || !Number.isFinite(antes)) return null;
+    const ult = sin[sin.length - 1], i = tramos.findIndex((t) => t.dias[0] > ult);
+    tramos.splice(i < 0 ? tramos.length : i, 0, { dias: sin, g: antes - suma });
+  }
+  tramos.push({ dias: [hoyDia], g: hoy });
+  return tramos;
+}
+// ---- reparto: termina ----
+// LOS DÍAS, DE TODO EL MOTOR. La PC y el servidor mandan 6 días para atrás (caja.d; con 1, el día entero): desde el 23/12 el 16/12
+// ya no viene, y mañana tampoco el 17/12. Antes esos días se completaban con lo cerrado en Hyperliquid solo, que no es lo ganado.
+// Ahora cada día entero que llega se guarda en el teléfono, y lo que falte sale del total de las 00:00 (caja.base) menos el
+// total con que empezó el 16/12. Los días de caja.d se cuentan desde el día del mensaje, no desde hoy: uno guardado de ayer no se corre.
+const OBJ_TOTAL_ANTES = 111.56;   // el total de todo el motor al empezar el 16/12 (última lectura de las 23:57 del 15/12)
+const CLAVE_DIASOBJ = 'diasobj1';
+function diasEnterosObjetivos(caja) {
+  const dias = new Map(); let cambio = false;
+  try { for (const [d, g] of Object.entries(JSON.parse(localStorage.getItem(CLAVE_DIASOBJ) || '{}') || {})) if (diaIso(d) && Number.isFinite(g)) dias.set(d, g); } catch { /* nada guardado */ }
+  const delMensaje = !caja ? null : caja.bt > 0 ? diaMas(diaDe(caja.bt * 1000), 1) : N.t > 0 ? diaDe(N.t) : null;
+  for (const e of delMensaje && Array.isArray(caja.d) ? caja.d : []) {
+    if (!Array.isArray(e) || !(e[0] >= 1) || !Number.isFinite(e[1]) || e[2] !== 1) continue;
+    const d = diaMas(delMensaje, -Math.round(e[0]));
+    if (d >= OBJ_DIA1 && dias.get(d) !== e[1]) { dias.set(d, e[1]); cambio = true; }
+  }
+  if (cambio) guardarDiasObjetivos(dias);
+  return dias;
+}
+function guardarDiasObjetivos(dias) { try { localStorage.setItem(CLAVE_DIASOBJ, JSON.stringify(Object.fromEntries(dias))); } catch { /* sin lugar */ } }
+function datosEscalaObjetivos() {
+  const hoyDia = diaDe(Date.now()), k = plataHL ? cuentas() : null, caja = k ? k.caja : null, dia0 = inicioDe(hoyDia);
+  const baseBien = !!caja && Number.isFinite(caja.base) && caja.bt * 1000 < dia0 && caja.bt * 1000 >= dia0 - 86400e3;   // la de las 00:00 de hoy
+  const dias = k ? diasEnterosObjetivos(caja) : null;
+  const tramos = k ? tramosObjetivos({ hoyDia, hoy: k.hoy, dias, antes: baseBien ? caja.base - OBJ_TOTAL_ANTES : null }) : null;
+  // si faltaba uno solo, ya se sabe cuánto fue: también se guarda (el 16/12, la primera vez)
+  for (const t of tramos || []) if (t.dias.length === 1 && t.dias[0] < hoyDia && !dias.has(t.dias[0])) { dias.set(t.dias[0], Math.round(t.g * 100) / 100); guardarDiasObjetivos(dias); }
+  const leyendo = !tramos, cubierto = tramos ? repartirObjetivos(tramos) : new Map();
+  const porDia = new Map(); for (const t of tramos || []) for (const d of t.dias) porDia.set(d, t.g / t.dias.length);   // para el promedio de cada etapa
+  const enTre = (m, xs) => [...xs].reduce((s, [d, v]) => s + (d >= m.inicio && d <= m.fin ? v : 0), 0);
+  let metaTotal = 0, pintado = 0;
   const etapas = ESCALA_OBJETIVOS.map((m) => {
     const estado = hoyDia > m.fin ? 'hecha' : hoyDia >= m.inicio ? 'actual' : 'proxima';
-    if (estado === 'proxima') return { ...m, estado, dias: 0, promReal: null, pct: 0 };
-    const tope = hoyDia < m.fin ? hoyDia : m.fin;
-    let suma = 0, dias = 0;
-    for (let t = inicioDe(m.inicio); t <= inicioDe(tope); t += 86400e3) {
-      const d = diaDe(t + 12 * 3600e3);
-      if (porDia.has(d)) { suma += porDia.get(d); dias++; }
-    }
-    const promReal = dias > 0 ? suma / dias : null;
-    const pct = promReal != null ? Math.max(0, Math.min(100, Math.round((promReal / m.metaDia) * 100))) : 0;
-    return { ...m, estado, dias, promReal, pct };
+    // la etapa 5 no tiene fin: se cuenta con 10 días a 1.000
+    const metaEtapa = m.metaDia * (m.fin === '2099-12-31' ? 10 : Math.round((inicioDe(m.fin) - inicioDe(m.inicio)) / 86400e3) + 1);
+    const usa = Math.min(metaEtapa, enTre(m, cubierto)), dias = [...porDia.keys()].filter((d) => d >= m.inicio && d <= m.fin).length;
+    metaTotal += metaEtapa; pintado += usa;
+    return { ...m, estado, metaEtapa, dias, promReal: dias ? enTre(m, porDia) / dias : null, pct: porCiento(usa, metaEtapa) };
   });
-  // 18/12 (ella, Sala PED-155): «a medida que nos acercamos o alejamos del objetivo cubrí zonas o despintá. Las de etapas
-  // siguientes primero tienen que cubrir las anteriores antes de pintar su etapa». El oro es UNO: lo ganado desde el día 1
-  // (16/12) contra la meta de cada etapa (meta por día × sus días), en orden: la etapa 2 se pinta recién con la 1 llena, y si
-  // lo ganado baja, se despinta desde arriba. La 5 no tiene fin: se cuenta con 10 días a 1.000.
-  let ganado = 0;
-  for (const g of porDia.values()) ganado += g;
-  let resto = Math.max(0, ganado), metaTotal = 0;
-  for (const e of etapas) {
-    const dias = e.fin === '2099-12-31' ? 10 : Math.round((inicioDe(e.fin) - inicioDe(e.inicio)) / 86400e3) + 1;
-    e.metaEtapa = e.metaDia * dias; metaTotal += e.metaEtapa;
-    const usa = Math.min(resto, e.metaEtapa); resto -= usa;
-    e.pct = Math.round((usa / e.metaEtapa) * 100);
-  }
-  const pctTotal = metaTotal > 0 ? Math.max(0, Math.min(100, Math.round((Math.max(0, ganado) / metaTotal) * 100))) : 0;
-  const actual = etapas.find((e) => e.estado === 'actual') || etapas[0];
-  return { etapas, hoyDia, actual, pctTotal };
+  // Los tres renglones de arriba. Hasta el 25/12, el 24 y el 25 tienen el suyo y no se cuentan entre los que faltaron.
+  const tiene = (d) => cubierto.get(d) || 0, conAdelanto = hoyDia <= OBJ_ADELANTO[1];
+  let faltaba = 0; for (let d = OBJ_DIA1; d < hoyDia; d = diaMas(d, 1)) if (!conAdelanto || !OBJ_ADELANTO.includes(d)) faltaba += metaDelDia(d) - tiene(d);
+  return {
+    etapas, hoyDia, leyendo, faltaba, pctTotal: porCiento(pintado, metaTotal), actual: etapas.find((e) => e.estado === 'actual') || etapas[0],
+    deHoy: { tiene: tiene(hoyDia), meta: metaDelDia(hoyDia) },
+    adelanto: conAdelanto ? { tiene: OBJ_ADELANTO.reduce((s, d) => s + tiene(d), 0), meta: OBJ_ADELANTO.reduce((s, d) => s + metaDelDia(d), 0) } : null,
+  };
 }
+// Lleno se dice sólo cuando está lleno: 99,7 % es 99 %.
+const porCiento = (x, meta) => (meta > 0 ? Math.max(0, Math.min(x >= meta - 0.005 ? 100 : 99, Math.round((x / meta) * 100))) : 0);
+const enteroDe = (x, sube) => Math.max(0, sube ? Math.ceil(x - 0.005) : Math.floor(x + 0.005)).toLocaleString('es-AR');
 function bloqueEscalaObjetivos() {
-  const { etapas, actual, pctTotal } = datosEscalaObjetivos();
+  const { etapas, leyendo, deHoy, adelanto, faltaba, pctTotal } = datosEscalaObjetivos();
   const card = el('section', { class: 'tarjeta cofre-card', 'aria-label': 'Escala de objetivos · Cofre de oro' });
-  const resumenReal = actual.promReal != null ? `${usd(actual.promReal)}/día` : '—';
+  const renglon = (rot, x, de = '') => el('p', { class: 'cofre-sub' }, rot + ': ', el('b', {}, leyendo ? LEYENDO : x), ...(leyendo || !de ? [] : [' de ' + de]));
   card.append(
     el('div', { class: 'cofre-head' },
       el('h2', { class: 'cofre-tit' }, 'Objetivos'),
-      el('span', { class: 'cofre-pill' }, `${pctTotal} %`)),
-    el('p', { class: 'cofre-sub' }, `Etapa ${actual.num}: ${resumenReal} · meta +${actual.metaDia}`));   // 11/12 12:40: títulos y números
+      ...(leyendo ? [] : [el('span', { class: 'cofre-pill' }, `${pctTotal} %`)])),
+    renglon('Hoy', enteroDe(deHoy.tiene), enteroDe(deHoy.meta)),
+    ...(adelanto ? [renglon('24 y 25', enteroDe(adelanto.tiene), enteroDe(adelanto.meta))] : []),
+    renglon('Faltaba desde el 16/12', enteroDe(faltaba, true)));
 
   const svg = sv('svg', { class: 'cofre-svg', viewBox: '0 0 340 212', width: 340, height: 212, role: 'img' });
   const defs = sv('defs');
@@ -1686,16 +1759,17 @@ function bloqueEscalaObjetivos() {
     { idx: 3, x: 334, y: 84, tx: 192, ty: 112, align: 'end' },
     { idx: 1, x: 334, y: 148, tx: 268, ty: 144, align: 'end' },
   ];
-  const fC = Math.round(13 * U * 10) / 10;
+  const fC = Math.round(Math.min(15 * U, 26) * 10) / 10;   // 23/12: rótulos en 15 (eran de 13); con la letra al doble, los 26 de antes
   for (const c of callouts) {
     const st = etapas[c.idx];
     const esRojo = rojoIdx(c.idx);
-    const lx2 = c.align === 'start' ? 52 : 284;
+    const rotulo = leyendo ? `${st.num}· …` : `${st.num}· ${st.pct}%`, largo = Math.max(46, rotulo.length * fC * 0.56 + 4);   // la raya no pisa el rótulo
+    const lx2 = c.align === 'start' ? Math.min(c.tx, c.x + largo) : Math.max(c.tx, c.x - largo);
     svg.append(
       sv('line', { x1: lx2, y1: c.y - 4, x2: c.tx, y2: c.ty, stroke: esRojo ? 'var(--rojo)' : st.pct > 0 ? 'var(--cab-borde)' : 'var(--eje)', 'stroke-width': 1.2, 'stroke-dasharray': st.pct > 0 || esRojo ? '' : '2 2' }),
-      sv('text', { x: c.x, y: c.y, 'text-anchor': c.align, 'font-size': fC, 'font-weight': st.estado === 'actual' ? '700' : '600', fill: esRojo ? 'var(--rojo)' : st.pct > 0 ? 'var(--texto)' : 'var(--suave)' }, `${st.num}· ${st.pct}%`));
+      sv('text', { x: c.x, y: c.y, 'text-anchor': c.align, 'font-size': fC, 'font-weight': st.estado === 'actual' ? '700' : '600', fill: esRojo ? 'var(--rojo)' : st.pct > 0 ? 'var(--texto)' : 'var(--suave)' }, rotulo));
   }
-  svg.setAttribute('aria-label', `Cofre de oro al ${pctTotal} por ciento total, dividido en 5 etapas.`);
+  svg.setAttribute('aria-label', leyendo ? 'Cofre de oro, dividido en 5 etapas. Leyendo.' : `Cofre de oro al ${pctTotal} por ciento total, dividido en 5 etapas.`);
   card.append(svg);
 
   const lista = el('ul', { class: 'ops cofre-lista' });
@@ -1707,7 +1781,7 @@ function bloqueEscalaObjetivos() {
           el('span', { class: 'res ' + clase(e.promReal) }, `${e.pct} %`),
           el('span', { class: 'gris' }, `${usd(e.promReal)}/d · ${subDer}`))
       : el('div', { class: 'der' },
-          el('span', { class: 'res abrio' }, `${e.pct} %`),
+          el('span', { class: 'res abrio' }, leyendo ? (e.estado === 'actual' ? LEYENDO : '—') : `${e.pct} %`),
           el('span', { class: 'gris' }, '—'));
     lista.append(el('li', e.estado === 'actual' ? { class: 'actual' } : {},
       el('span', { class: 'que' }, `Etapa ${e.num} · ${e.fecha}`, el('span', { class: 'gris' }, `meta +${e.metaDia}/día`)),
@@ -2024,7 +2098,7 @@ const otcBien = (r) => !!r && typeof r === 'object' && r.v === 1 && Array.isArra
 function otcPoner(r, t) {
   OTC.dato = r; OTC.recibido = t; OTC.merc = new Map();
   PREM.e = premioEstimadoDe(r.pe); PREM.et = t;   // (22/12) el premio estimado
-  const pm = r.prem; PREM.d = pm && typeof pm === 'object' && Number.isFinite(pm.cob) && Number.isFinite(pm.pen) && Array.isArray(pm.l) ? { cob: pm.cob, pen: pm.pen, l: pm.l.filter((x) => Array.isArray(x) && x.length === 3 && Number.isFinite(x[1])).map(([n, v, c]) => [String(n).slice(0, 40), v, c ? 1 : 0]), ...(Array.isArray(pm.pc) ? { pc: pm.pc.slice(0, 4).map((x) => (Array.isArray(x) ? [+x[0] || 0, +x[1] || 0] : [0, 0])) } : {}) } : null;   // (17/12) los premios de Outcome; (18/12) pc: por cuenta
+  const pm = r.prem; PREM.d = pm && typeof pm === 'object' && Number.isFinite(pm.cob) && Number.isFinite(pm.pen) && Array.isArray(pm.l) ? { cob: pm.cob, pen: pm.pen, l: pm.l.filter((x) => Array.isArray(x) && x.length === 3 && Number.isFinite(x[1])).map(([n, v, c]) => [String(n).slice(0, 40), v, c ? 1 : 0]), ...(Array.isArray(pm.pc) ? { pc: pm.pc.slice(0, 4).map((x) => (Array.isArray(x) ? [+x[0] || 0, +x[1] || 0] : [0, 0])) } : {}), cu: (Array.isArray(pm.cu) ? pm.cu : []).filter((x) => Array.isArray(x) && Number.isFinite(x[1]) && Number.isFinite(x[2])).slice(0, 10).map(([n, a, b]) => [String(n).slice(0, 20), a, b]), ...(Array.isArray(pm.mas) && pm.mas[0] > 0 && Number.isFinite(pm.mas[1]) ? { mas: [pm.mas[0], pm.mas[1]] } : {}) } : null;   // (17/12) los premios de Outcome; (18/12) pc: por cuenta
   for (const c of r.c) for (const id of Array.isArray(c.m) ? c.m : []) OTC.merc.set(Number(id), String(c.k || c.n));
   // (18/12) lo nuevo de Outcome que no es «toca» (la escalera de diarios, el vigía de mercados nuevos): sus mercados llevan su
   // nombre (sin «Toca ·») y en «Dónde operó hoy» van en su propio renglón
@@ -2481,8 +2555,7 @@ function datosDelDia(k) {
     items.push({ m: x[1].slice(0, 14), lugar: String(d.l[x[0]] || '').slice(0, 20), n: Math.max(0, Math.floor(+x[2] || 0)), V: [...enP.map((c) => c / 100), x[4] / 100] });
   }
   for (const [m, y] of hlPorMercado(tiempos)) items.push({ m, lugar: 'Hyperliquid', n: y.n, V: [...y.v] });
-  // la línea es la del freno y termina en su «hoy» de ahora (08/12: el «Hoy» de arriba es el de la caja, y lo que lleva de más
-  // o de menos se dice debajo de la línea)
+  // la línea es la del freno y termina en su «hoy» de ahora, el mismo de arriba (23/12)
   const conHoy = !!k.fz && k.hoyTope != null;
   const pts = [...P.map((x) => [x[0], x[1] / 100]), ...(conHoy ? [[minAhora, k.hoyTope]] : [])];
   const linea = delFreno && P.length && pts.length >= 2 ? pts : null;
@@ -2583,7 +2656,6 @@ function panelDia(k) {
     if (x.desde >= 15) sin.push(`Sin línea 00:00–${hhmm(x.desde)}`);
     for (const [a, b] of x.huecos) sin.push(`Sin línea ${hhmm(a)}–${hhmm(b)}`);
     if (!x.conHoy) sin.push(`Hasta ${hhmm(x.linea[x.linea.length - 1][0])}`);
-    if (k.deCaja && Math.abs(k.abierto) >= ABIERTO_MIN) sin.push(`Abierto: ${usd(k.abierto)}`);
     if (sin.length) caja.append(el('p', { class: 'chica' }, sin.join(' · ')));
   } else if (x.d) caja.append(el('p', { class: 'chica estadodia' }, !x.delFreno ? 'Sin la cuenta del freno' : '—'));
   // cada mercado, de mayor ganancia a mayor pérdida, y lo demás
@@ -3456,14 +3528,14 @@ function pintar({ cuenta, perp, spot, ordenes, fills, subs, subsDeAhora }) {
   // esos segundos el dato no falta: está llegando. Mientras la pregunta está en camino no hay cartel; al llegar la respuesta se
   // pinta de nuevo (preguntarPC → pintar). Si termina sin el dato, el cartel sale como antes.
   const frenoEnCamino = !!leerCanal() && preguntando;
-  const sinFreno = (x, cuando) => `La página no recibe la cuenta del freno de los topes (la de todos los lugares). Hyperliquid solo va ${usd(x)} ${cuando}, pero los topes son de todo el motor y el freno del servidor los cuida solo, cada minuto. No hace falta hacer nada.`;
+  const sinFreno = 'La página no recibe la cuenta del freno de los topes. El freno del servidor los cuida solo, cada minuto. No hace falta hacer nada.';
   if (fzT && (fzT.ft || fzT.total <= -TOPE_TOTAL)) { tipo = 'alto'; corto = 'Parado'; grande = 'Parado: tocó el tope total'; chico = `En total va ${todos(fzT.total)}. ${fzT.ft ? 'El freno de los topes dejó PARAR en todos los programas: no vuelven a operar hasta que lo decidas.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
-  else if (fz && (fz.fd || fz.dia <= -topeDiaHoy())) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `Hoy va ${todos(fz.dia)}. ${fz.fd ? 'El freno de los topes los paró hasta mañana.' : 'El freno de los topes los para solo (mira cada minuto).'} No hace falta hacer nada.`; }
-  else if (!fzT && !frenoEnCamino && totalCon <= -TOPE_TOTAL) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno(totalCon, 'en total'); }
-  else if (!fz && !frenoEnCamino && diaCon <= -TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno(diaCon, 'hoy'); }
+  else if (fz && (fz.fd || fz.dia <= -topeDiaHoy())) { tipo = 'alto'; corto = 'Parado por hoy'; grande = 'Parado por hoy'; chico = `${fz.fd ? 'El freno de los topes paró los programas hasta mañana.' : 'El freno de los topes para los programas solo (mira cada minuto).'} No hace falta hacer nada.`; }
+  else if (!fzT && !frenoEnCamino && totalCon <= -TOPE_TOTAL) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno; }
+  else if (!fz && !frenoEnCamino && diaCon <= -TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Sin el freno'; grande = 'Sin el dato del freno'; chico = sinFreno; }
   else if (posDeMas || demasiadas) { tipo = 'alto'; corto = 'Algo raro'; grande = 'Algo raro: el guardián actúa'; chico = 'Hay más posición u órdenes de lo permitido. El guardián las saca solo y avisa a Claude.'; }
-  else if (fz && fz.dia <= -0.7 * topeDiaHoy()) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `Hoy va ${todos(fz.dia)}. Si llega a −${topeDiaHoy()} USD, el freno de los topes para todo solo.`; }
-  else if (!fz && !frenoEnCamino && diaCon <= -0.7 * TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `En Hyperliquid hoy va ${usd(diaCon)}. Si llega a −${TOPE_DIA_BASE} USD, para solo.`; }
+  else if (fz && fz.dia <= -0.7 * topeDiaHoy()) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `Si llega a −${topeDiaHoy()} USD, el freno de los topes para todo solo.`; }
+  else if (!fz && !frenoEnCamino && diaCon <= -0.7 * TOPE_DIA_BASE) { tipo = 'ojo'; corto = 'Cerca del tope'; grande = 'Atención: cerca del tope de hoy'; chico = `Si Hyperliquid llega a −${TOPE_DIA_BASE} USD, para solo.`; }
   else if (!nTotal && !nuestras.length && !otrosActivos.length) { tipo = 'nada'; corto = 'Sin operar'; grande = 'Todavía sin operar'; chico = 'La cuenta no tiene operaciones ni órdenes. Cuando el programa arranque, aparecen acá.'; }
   else if (pausa) { tipo = 'ok'; corto = 'En pausa'; grande = 'En pausa, sin plata en juego'; chico = `A las ${hora(ultFill.time)} cerró todo. Si fue el freno, vuelve a operar solo a las ${hora(ultFill.time + 30 * 60000)}. En Hyperliquid hoy va ${usd(diaCon)}.`; tranqui = true; }
   else if (!operando && !tam && otrosActivos.length) { tipo = 'ok'; corto = 'Operando'; grande = 'Operando'; chico = `Operando en ${otrosActivos.map((l) => l.n).join(', ')}. Hyperliquid está esperando sin plata en juego.`; tranqui = true; }
