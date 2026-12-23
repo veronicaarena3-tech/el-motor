@@ -613,7 +613,7 @@ const TOPE_DIA_BASE = 27, TOPE_TOTAL = 108, POSICION_MAX = 605, ORDENES_MAX = 7;
 // 14/12 07:35: −75 el 14 y el 15/12 (etapa de plata de Outcome «dejar»); el 16 vuelve solo a −27.
 // 15/12 00:00: se calcula en cada uso (antes una constante de cuando se abrió la página: abierta el 14, a las 00:00 del 15 seguía
 // diciendo «Tope −75»).
-const topeDiaHoy = () => { const d = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); return ['2026-12-14'].includes(d) ? 75 : ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'].includes(d) ? 60 : d >= '2026-12-22' && d <= '2026-12-31' ? 50 : TOPE_DIA_BASE; };   // 22/12: −50 del 22 al 31/12 (TODO_50 del freno). 18/12: igual que topeDiaVigente del freno (−60 del 17 al 20/12, REGLA-topes-solos)
+const topeDiaHoy = () => { const d = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); return d === '2026-12-23' ? 65 : ['2026-12-14'].includes(d) ? 75 : ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'].includes(d) ? 60 : d >= '2026-12-22' && d <= '2026-12-31' ? 50 : TOPE_DIA_BASE; };   // 22/12: −50 del 22 al 31/12 (TODO_50 del freno). 18/12: igual que topeDiaVigente del freno (−60 del 17 al 20/12, REGLA-topes-solos)
 // 11/12/2026: la alarma de «más posición de lo permitido» no cuenta las cuatro patas del carry de SOXL/SOXS (motor/carry: tapadas,
 // hasta ~262 por pata con el escalón de 250); ellas tienen su propio techo. En la apertura de EE.UU. (09:29 a 09:37 de NY, días
 // hábiles) se suma lo que puede abrir la apertura (46 órdenes de hasta 100 USD).
@@ -2976,10 +2976,20 @@ function guardarSubs(cuenta, u) {
   const v = u.v.map((s) => ({ name: String(s.name || '').slice(0, 24), subAccountUser: s.subAccountUser, clearinghouseState: { marginSummary: { accountValue: s.clearinghouseState?.marginSummary?.accountValue } }, ...(conSaldo(s) ? { spotState: { balances: s.spotState.balances.filter((b) => b && +b.total).map((b) => ({ coin: b.coin, total: b.total, entryNtl: b.entryNtl })) } } : {}) }));
   try { localStorage.setItem(claveSubs(cuenta), JSON.stringify({ t: u.t, base: u.base, v })); } catch { /* sin lugar: queda en memoria */ }
 }
+// 23/12 · Chica (la escalera propia) tiene la garantía repartida en los bolsillos io, para y xyz, que «subAccounts» no trae: sin esto
+// faltaban 96 USD y decía «En viaje / sin anotar −93,20». Si uno no contesta, la lectura entera no sirve (vale la última buena).
+const BOLSILLOS_SUB = { Chica: ['io', 'para', 'xyz'] };
+async function sumarBolsillos(v) {
+  for (const s of v) for (const dex of (s && BOLSILLOS_SUB[s.name]) || []) {
+    const c = await pedir({ type: 'clearinghouseState', user: s.subAccountUser, dex }), mas = parseFloat(c && c.marginSummary && c.marginSummary.accountValue);
+    if (!Number.isFinite(mas)) throw new Error('un bolsillo sin valor');
+    const m = ((s.clearinghouseState ??= {}).marginSummary ??= {}); m.accountValue = String((+m.accountValue || 0) + mas);
+  }
+}
 // true si la lectura sirve. Si no, prueba una vez más a los 5 s, sin frenar lo demás.
 async function leerSubs(cuenta, segunda = false) {
   cargarSubs(cuenta);
-  let j; try { j = await pedir({ type: 'subAccounts', user: cuenta }); } catch { /* falló: j queda sin valor */ }
+  let j; try { j = await pedir({ type: 'subAccounts', user: cuenta }); if (Array.isArray(j)) await sumarBolsillos(j); } catch { j = undefined; /* falló: j queda sin valor */ }
   const v = Array.isArray(j) ? j : j === null ? [] : null, antes = SUBS.ult ? SUBS.ult.v : [];
   const bien = !!v && v.every((s) => s && typeof s === 'object') && antes.every((a) => { const s = v.find(mismaSub(a)); return !!s && (!conSaldo(a) || conSaldo(s)); });
   const primeraVacia = bien && !v.length && !SUBS.vacia;
