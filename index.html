@@ -1308,9 +1308,17 @@ function cuentas() {
   // ganancia)») decía lo contrario de lo que pasaba. Lo del 02/12 sigue cuidado: si la caja se aparta del freno fresco en más de
   // DESVIO_CAJA (un depósito sin anotar, una billetera leída vieja), arriba va el freno y se dice por qué.
   const fz = frenoDeHoy(n);
-  let porCaja = null, enViaje = 0, abierto = 0, deCaja = !!caja;
+  // 22/12 · UNA LECTURA INCOMPLETA NUNCA DA UN NÚMERO (ella: «No puede suceder eso»). Si no se pudo leer algo (las subcuentas, el
+  // saldo, el precio de las fichas la primera vez, o un lugar que falta sumar en la caja), la caja no se usa: van los números del
+  // freno, sin «en viaje»; sin el freno, no hay número y se dice «Leyendo…». Si la bolsa dice que no hay subcuentas y este
+  // teléfono nunca vio ninguna, se le cree salvo que falte plata: más de DESVIO_CAJA menos que el freno (o, sin él, un «Hoy» así).
+  const falta = [...plataHL.falta, ...(caja ? textos(caja.sin) : [])];
+  if (caja && !falta.length && plataHL.sinSubs && (fz ? Math.min(total - fz.total, hoy == null ? 0 : hoy - fz.dia) : hoy ?? 0) < -DESVIO_CAJA) falta.push(SIN_SUBS);
+  const hlEntera = !plataHL.falta.length && !falta.includes(SIN_SUBS), incompleta = !!caja && falta.length > 0;
+  if (incompleta) { hoy = null; total = null; hay = fz ? caja.entro + fz.total : null; avisos.length = 0; }
+  let porCaja = null, enViaje = 0, abierto = 0, deCaja = !!caja && !incompleta;
   if (fz) {
-    porCaja = caja ? total : null;
+    porCaja = caja && !incompleta ? total : null;
     if (porCaja != null) enViaje = porCaja - fz.total;
     const hoyCaja = porCaja != null ? hoy : null, difHoy = hoyCaja != null ? hoyCaja - fz.dia : 0;
     deCaja = porCaja != null && (!fz.fresco || (Math.abs(enViaje) <= DESVIO_CAJA && Math.abs(difHoy) <= DESVIO_CAJA));
@@ -1330,9 +1338,10 @@ function cuentas() {
   // hoy de Hyperliquid: el del día, salvo que lo que queda del tope total sea menos.
   const totalTope = fz ? fz.total : total, hoyTope = fz ? fz.dia : hoy;
   // 16/12: sin el Math.min(0, …) de antes: con el total en +112 decía «quedan 108» cuando el freno (T ≤ −108) estaba a 220.
-  const quedan = Math.max(0, TOPE_TOTAL + totalTope), maxHL = Math.max(0, Math.min(topeDiaHoy(), Math.max(0, -plataHL.dia) + quedan));
-  return { n, ls, conX, caja, anotada, fee, feePor, sinContar, topes, hoy, total, hay, baseT, avisos, quedan, maxHL, fz, porCaja, enViaje, abierto, deCaja, totalTope, hoyTope };
+  const quedan = totalTope == null ? null : Math.max(0, TOPE_TOTAL + totalTope), maxHL = Math.max(0, Math.min(topeDiaHoy(), Math.max(0, -plataHL.dia) + (quedan ?? TOPE_TOTAL)));
+  return { n, ls, conX, caja, falta, incompleta, hlEntera, anotada, fee, feePor, sinContar, topes, hoy, total, hay, baseT, avisos, quedan, maxHL, fz, porCaja, enViaje, abierto, deCaja, totalTope, hoyTope };
 }
+const LEYENDO = 'Leyendo…';   // 22/12: en lugar de un número que no se pudo leer entero
 // Un monto con su signo; el número no se parte y «USD» puede bajar al renglón siguiente (letra al doble en un teléfono chico).
 const monto = (x) => [el('span', { class: 'nw' }, usd(x).replace(' USD', '')), ' USD'];
 // 17/12 (ella: «Esta información debería verse de alguna manera en el motor»): LOS PREMIOS DE OUTCOME, debajo de «Hoy». Cobrados
@@ -1394,7 +1403,7 @@ function bloquePlata() {
   }
   const filaHoy = el('button', { class: 'fila hoy', type: 'button', 'aria-expanded': String(abiertoHoy), 'data-p': 'hoy' },
     el('span', { class: 'rot' }, 'Hoy'),
-    k.hoy == null ? el('span', { class: 'val' }, '—') : el('span', { class: 'val ' + clase(k.hoy) }, ...monto(k.hoy)),
+    k.hoy == null ? el('span', { class: 'val' }, k.incompleta ? LEYENDO : '—') : el('span', { class: 'val ' + clase(k.hoy) }, ...monto(k.hoy)),
     ...(progHoy ? [progHoy] : [el('span', { class: 'ver' }, abiertoHoy ? '▴' : '▾')]));
   filaHoy.addEventListener('click', tocarHoy);
   let panel = null; if (abiertoHoy) { try { panel = panelDia(k); } catch { panel = el('div', { class: 'diahoy' }, el('p', { class: 'chica' }, 'No pude armar cómo fue el día.')); } }
@@ -1457,9 +1466,9 @@ function bloqueTotalYPlata() {
   const lugares = () => pliegue('plata', 'En qué lugares', 'en qué lugares está', () => [listaPlata(k)], { adentro: true });
   const frena = linea('tp-nota', `Se frena sola si el total baja a −${TOPE_TOTAL}.`);
   const out = [];
-  if (!caja || k.hay == null) {
+  if (!caja) {
     // sin la caja (la PC o el servidor todavía no contestaron, o un control viejo): sólo lo que la página lee sola
-    out.push(linea('tp-num', 'Hoy hay en Hyperliquid: ', el('b', {}, plano(plataHL.vale))),
+    out.push(linea('tp-num', 'Hoy hay en Hyperliquid: ', el('b', {}, k.hlEntera ? plano(plataHL.vale) : LEYENDO)),
       linea('tp-nota', 'Falta lo que mandan la PC o el servidor: los otros lugares y tu plata puesta.'), ...lugares(), frena);
     return el('div', { class: 'tarjeta plata totalplata-card' }, ...out);
   }
@@ -1470,20 +1479,19 @@ function bloqueTotalYPlata() {
     if (pf.sa.length) out.push(linea('tp-num', 'Sacaste: ', el('b', {}, plano(pf.sacada))), fechas(pf.sa));
   } else out.push(linea('tp-num', 'Tu plata puesta, menos lo que sacaste: ', el('b', {}, plano(caja.entro))));
   // 2 · lo que hay hoy, todos los lugares juntos
-  out.push(linea('tp-num tp-sep', 'Hoy hay: ', el('b', {}, plano(k.hay))));
-  const faltan = [...textos(caja.sin), ...(plataHL.subSin ? ['subcuentas de Hyperliquid'] : [])];
-  if (faltan.length) out.push(linea('tp-nota', `Sin sumar: ${conY(faltan)}.`));
+  out.push(linea('tp-num tp-sep', 'Hoy hay: ', el('b', {}, k.hay == null ? LEYENDO : plano(k.hay))));
+  if (k.falta.length) out.push(linea('tp-nota', `Falta leer: ${conY(k.falta)}.${k.fz ? ' Mientras, va la cuenta del freno.' : ''}`));
   if (!N.fresco && N.recibido) out.push(linea('tp-nota', `Dato de los otros lugares: ${cuandoEs(N.recibido)}.`));
   out.push(...lugares());
   // 3 · lo ganado: hoy hay − lo puesto + lo sacado
-  const ganado = k.hay - caja.entro;
-  out.push(linea('tp-num tp-sep', 'Ganado en total: ', el('b', { class: clase(ganado) }, usd(ganado))));
+  const ganado = k.hay == null ? null : k.hay - caja.entro, oLeyendo = (x) => (x == null ? el('b', {}, LEYENDO) : el('b', { class: clase(x) }, usd(x)));
+  out.push(linea('tp-num tp-sep', 'Ganado en total: ', oLeyendo(ganado)));
   if (k.fz && !k.deCaja && Math.abs(k.enViaje) >= 0.5) out.push(linea('tp-nota', `Ojo: ${usd(k.enViaje)} pueden ser plata sin anotar o en viaje entre lugares.`));
   // 4 · lo ganado este mes y los meses de antes
   const ms = mesesDe(caja);
   if (ms) {
-    const delMes = ganado - ms.base;
-    out.push(linea('tp-num', `Ganado en ${MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1]}: `, el('b', { class: clase(delMes) }, usd(delMes))));
+    const delMes = ganado == null ? null : ganado - ms.base;
+    out.push(linea('tp-num', `Ganado en ${MES_NOMBRE[+diaDe(Date.now()).slice(5, 7) - 1]}: `, oLeyendo(delMes)));
     if (ms.filas.length) out.push(...pliegue('meses', 'Otros meses', 'otros meses', () => [listaMeses(ms, pf)], { adentro: true, resumen: ms.filas.length === 1 ? '1 mes' : ms.filas.length + ' meses' }));
   }
   // 5 · el freno
@@ -2269,7 +2277,7 @@ function tarjetaAhora(fs) {
 // Lo que entró de afuera hoy no es ganancia: va aparte, en negativo. Lo que no cierra va en «Sin saber de dónde».
 function movimientosPorLugar(k, x) {
   const lb = x.d && x.d.lb && typeof x.d.lb === 'object' && Array.isArray(x.d.lb.d) ? x.d.lb : null;
-  if (!lb || !plataHL || !Number.isFinite(lb.h) || !Number.isFinite(lb.e)) return null;
+  if (!lb || !plataHL || !k.hlEntera || k.incompleta || !Number.isFinite(lb.h) || !Number.isFinite(lb.e)) return null;   // 22/12: con la lectura incompleta, la plata que falta no «salió» de ningún lado
   const fin = (it) => it.V[it.V.length - 1], cambio = new Map([['Hyperliquid', plataHL.vale - lb.h / 100]]), ops = new Map();
   for (const y of lb.d) if (Array.isArray(y) && typeof y[0] === 'string' && Number.isFinite(y[1])) cambio.set(y[0].slice(0, 28), y[1] / 100);
   // el nombre que trae cada mercado puede venir cortado («Hyperliquid (cuenta…»): se junta con el lugar que empieza igual
@@ -2357,7 +2365,7 @@ function listaPlata(k) {
   const fila = (que, cuanto, gris = '', cls = '', suma = false) => el('li', suma ? { class: 'suma' } : {}, el('span', { class: 'que' }, que, ...(gris ? [el('span', { class: 'gris' }, gris)] : [])), el('span', { class: 'res ' + cls }, cuanto));
   const datoDe = (t) => `dato de ${cuandoEs(t)}`.replace('de el ', 'del ');   // «dato de ayer a las 17:53», «dato del 29/11 a las 02:22»
   const viejo = (x) => (!N.fresco || !x.corre ? datoDe(x.visto) : ''), lista = el('ul', { class: 'ops porlugar' });
-  lista.append(fila('Hyperliquid', plano(plataHL.vale), plataHL.detalle));
+  lista.append(fila('Hyperliquid', k.hlEntera ? plano(plataHL.vale) : LEYENDO, plataHL.detalle));
   let dicho = 0;
   for (const l of k.conX) { lista.append(fila(l.n, plano(l.x.vale), viejo(l.x))); dicho += l.x.vale; }
   if (k.caja) {
@@ -2368,7 +2376,7 @@ function listaPlata(k) {
     // total», a la vista en «Total y plata», justo arriba de este desplegable.
   } else {
     for (const p of k.anotada) { lista.append(fila(p[0], plano(p[1]), typeof p[2] === 'string' ? p[2] : '')); dicho += p[1]; }
-    lista.append(fila('A la vista', plano(plataHL.vale + dicho), 'parcial', '', true));
+    lista.append(fila('A la vista', k.hlEntera ? plano(plataHL.vale + dicho) : LEYENDO, 'parcial', '', true));
   }
   return lista;
 }
@@ -2608,12 +2616,12 @@ function tarjetaNumeros(k) {
     fila('Tope hoy', '−' + redondo(k.maxHL) + ' USD'),
     ...k.topes.map(([t, n]) => fila('Tope ' + n, '−' + redondo(t) + ' USD')),
     fila('Tope total', '−' + TOPE_TOTAL + ' USD'),
-    fila('Va', usd(k.totalTope), clase(k.totalTope)),
-    fila('Quedan', dos(k.quedan) + ' USD'),
+    fila('Va', k.totalTope == null ? LEYENDO : usd(k.totalTope), k.totalTope == null ? '' : clase(k.totalTope)),
+    fila('Quedan', k.quedan == null ? LEYENDO : dos(k.quedan) + ' USD'),
     fila('Comisiones hoy', dos(k.fee) + ' USD'),
     ...(k.feePor.length > 1 ? k.feePor.map(([q, f]) => fila('· ' + q, dos(f))) : [])];
   if (plataHL.fee < -0.005) xs.push(fila('Devolución Hyperliquid', dos(-plataHL.fee) + ' USD'));
-  if (k.caja) xs.push(fila('Hay', plano(k.hay)), fila('Entró de afuera', plano(k.caja.entro)));
+  if (k.caja) xs.push(fila('Hay', k.hay == null ? LEYENDO : plano(k.hay)), fila('Entró de afuera', plano(k.caja.entro)));
   if (k.fz) xs.push(fila('Freno: hoy', usd(k.hoyTope), clase(k.hoyTope)), fila('Freno: total', usd(k.totalTope), clase(k.totalTope)));
   xs.push(fila('Hyperliquid hoy', usd(plataHL.dia), clase(plataHL.dia)), fila('Hyperliquid total', usd(plataHL.total), clase(plataHL.total)));
   return el('div', { class: 'tarjeta nov' }, el('ul', { class: 'ops' }, ...xs));
@@ -2946,10 +2954,59 @@ async function traerDesde(cuenta, desde) {
 // en motor/analisis/total-de-todo.mjs (sin esto «Plata» decía 2.166 con 2.565 en todos lados: faltaban los 400 de las dos
 // subcuentas, y «Hoy» caía al freno con «En viaje / sin anotar −400»). Un pedido más por lectura; si falla, queda lo último leído
 // (null: todavía no se pudo leer nunca).
-const SUBS = { v: null, t: 0 };
-async function leerSubs(cuenta) {
-  try { const j = await pedir({ type: 'subAccounts', user: cuenta }); SUBS.v = Array.isArray(j) ? j : []; SUBS.t = Date.now(); } catch { /* queda lo de antes */ }
-  return SUBS.v;
+//
+// 22/12 · UNA LECTURA INCOMPLETA NO ES UNA PÉRDIDA (a las 22:18 otro programa mostró «Hoy −574,94» con el día en −13,6: la bolsa
+// contestó «demasiados pedidos» y dos cuentas se contaron en 0. Ella: «No puede suceder eso. Si lo hubiese visto yo me hubiese
+// hecho mal»). La última lectura buena queda en el teléfono («subs1:<cuenta>»): { v: las subcuentas, t: cuándo, base: lo que valía
+// la principal en ese momento }. Si el pedido falla, o viene sin una subcuenta que ya se conocía (las subcuentas no se borran),
+// vale la guardada hasta 2 horas, salvo que la principal se haya movido más de DESVIO_CAJA desde entonces (puede ser plata que pasó
+// a una subcuenta). Si no hay una que valga, falta, y los números no salen de acá: ver cuentas().
+const SUBS = { ult: null, cuenta: '', vacia: false, otra: null };
+const SUBS_VALE_MS = 2 * 3600e3, SUBS_OTRA_MS = 5000, SIN_SUBS = 'las subcuentas de Hyperliquid';
+const claveSubs = (cuenta) => 'subs1:' + cuenta;
+const conSaldo = (s) => !!s && !!s.spotState && Array.isArray(s.spotState.balances);
+const mismaSub = (a) => (s) => String(s.subAccountUser || '').toLowerCase() === String(a.subAccountUser || '').toLowerCase();
+function cargarSubs(cuenta) {
+  if (SUBS.cuenta === cuenta) return;
+  SUBS.cuenta = cuenta; SUBS.ult = null; SUBS.vacia = false;
+  try { const g = JSON.parse(localStorage.getItem(claveSubs(cuenta)) || 'null'); if (g && g.t > 0 && Array.isArray(g.v) && g.v.length && g.v.every((s) => s && typeof s === 'object') && typeof g.base === 'number') SUBS.ult = { v: g.v, t: g.t, base: g.base }; } catch { /* nada guardado */ }
+}
+function guardarSubs(cuenta, u) {
+  if (!u.v.length) return;
+  const v = u.v.map((s) => ({ name: String(s.name || '').slice(0, 24), subAccountUser: s.subAccountUser, clearinghouseState: { marginSummary: { accountValue: s.clearinghouseState?.marginSummary?.accountValue } }, ...(conSaldo(s) ? { spotState: { balances: s.spotState.balances.filter((b) => b && +b.total).map((b) => ({ coin: b.coin, total: b.total, entryNtl: b.entryNtl })) } } : {}) }));
+  try { localStorage.setItem(claveSubs(cuenta), JSON.stringify({ t: u.t, base: u.base, v })); } catch { /* sin lugar: queda en memoria */ }
+}
+// true si la lectura sirve. Si no, prueba una vez más a los 5 s, sin frenar lo demás.
+async function leerSubs(cuenta, segunda = false) {
+  cargarSubs(cuenta);
+  let j; try { j = await pedir({ type: 'subAccounts', user: cuenta }); } catch { /* falló: j queda sin valor */ }
+  const v = Array.isArray(j) ? j : j === null ? [] : null, antes = SUBS.ult ? SUBS.ult.v : [];
+  const bien = !!v && v.every((s) => s && typeof s === 'object') && antes.every((a) => { const s = v.find(mismaSub(a)); return !!s && (!conSaldo(a) || conSaldo(s)); });
+  const primeraVacia = bien && !v.length && !SUBS.vacia;
+  if (bien) {
+    if (!SUBS.ult && LIBRO_HL.v != null) LIBRO_HL.t = 0;   // lo movido hoy se contó sin saber cuáles son sus subcuentas: se cuenta de nuevo
+    SUBS.ult = { v, t: Date.now(), base: null }; SUBS.vacia = !v.length;
+  }
+  if ((!bien || primeraVacia) && !segunda) {
+    clearTimeout(SUBS.otra);
+    SUBS.otra = setTimeout(async () => {
+      if (document.hidden || CARA.cerrada || Date.now() < esperaHasta || SUBS.cuenta !== cuenta) return;
+      if (!(await leerSubs(cuenta, true)) || CARA.cerrada || !ultimoDato || ultimoDato.cuenta !== cuenta) return;
+      await leerMids(ultimoDato.spot, SUBS.ult.v);
+      if (CARA.cerrada || !ultimoDato || ultimoDato.cuenta !== cuenta) return;
+      ultimoDato.subs = SUBS.ult; ultimoDato.subsDeAhora = true; pintar(ultimoDato);
+    }, SUBS_OTRA_MS);
+  }
+  return bien;
+}
+// 01/12: si en la cuenta hay fichas que no son dólares (hoy, menos de 1 USD de HYPE), se valúan al precio de hoy, como hace
+// total-de-todo.mjs. Un pedido más cada 10 minutos, y sólo si hay alguna. Si no se puede leer el precio, queda el de
+// antes; si nunca se leyó, falta (22/12: los números no salen de esa lectura).
+async function leerMids(spot, subs) {
+  const fichaSub = (subs || []).some((s) => ((s && s.spotState && s.spotState.balances) || []).some((b) => String(b.coin).startsWith('+') && +b.total));
+  if ((((spot && spot.balances) || []).some((b) => b.coin !== 'USDC' && +b.total) || fichaSub) && Date.now() - midsT >= MIDS_CADA_MS) {
+    try { const m = await pedir({ type: 'allMids' }); if (!m || typeof m !== 'object' || !Object.keys(m).length) throw new Error('sin precios'); midsMem = m; midsT = Date.now(); } catch { midsT = Date.now() - MIDS_CADA_MS + 120000; /* prueba de nuevo en dos minutos */ }
+  }
 }
 // 18/12: lo que entró (+) o salió (−) de la cuenta principal hoy por envíos, retiros y depósitos (no las operaciones ni los
 // pasos entre perps y spot de la misma cuenta). null mientras no se leyó.
@@ -2957,7 +3014,7 @@ async function leerSubs(cuenta) {
 const LIBRO_HL = { v: null, t: 0, dia: 0 };
 const PAGA_PREMIOS = '0xe11a405e62cff89a4148a6d5c345be8646705b8d';   // la cuenta de Outcome que paga los premios (visto el 17 y 18/12)
 function movidoHoy(j, cuenta, dia0) {
-  const yo = String(cuenta).toLowerCase(), subsSumadas = SUBS.v != null, mias = new Set((SUBS.v || []).map((x) => String((x && x.subAccountUser) || '').toLowerCase()).filter(Boolean));
+  const yo = String(cuenta).toLowerCase(), subsSumadas = SUBS.ult != null, mias = new Set((SUBS.ult ? SUBS.ult.v : []).map((x) => String((x && x.subAccountUser) || '').toLowerCase()).filter(Boolean));
   let s = 0;
   for (const x of j) {
     const d = x && x.delta; if (!d || !(x.time >= dia0)) continue;
@@ -3006,7 +3063,7 @@ async function actualizar(cuenta) {
     // es la salida (reduceOnly), así «Qué está haciendo» no las cuenta como órdenes para entrar.
     const leerOrdenes = async () => (await Promise.all(DEXES.map((dex) => pedir({ type: 'frontendOpenOrders', user: cuenta, dex })))).flatMap((x) => (Array.isArray(x) ? x : []));
     const tocaOrdenes = Date.now() - ordenesT >= ORDENES_CADA_MS;
-    let [perps, spot, ordenes, fills, subs] = await Promise.all([
+    let [perps, spot, ordenes, fills] = await Promise.all([
       Promise.all(DEXES_POS.map((dex) => pedir({ type: 'clearinghouseState', user: cuenta, dex }))),
       pedir({ type: 'spotClearinghouseState', user: cuenta }),
       tocaOrdenes ? leerOrdenes() : ordenesMem,
@@ -3020,20 +3077,14 @@ async function actualizar(cuenta) {
       const dia0 = inicioDelDia();
       try { const j = await pedir({ type: 'userNonFundingLedgerUpdates', user: cuenta, startTime: dia0 }); if (Array.isArray(j)) { LIBRO_HL.v = movidoHoy(j, cuenta, dia0); LIBRO_HL.dia = dia0; LIBRO_HL.t = Date.now(); } } catch { LIBRO_HL.t = Date.now() - 8 * 60000; }
     }
-    // 01/12: si en la cuenta hay fichas que no son dólares (hoy, menos de 1 USD de HYPE), se valúan al precio de hoy, como hace
-    // total-de-todo.mjs. Un pedido más cada 10 minutos, y sólo si hay alguna. Si no se puede leer el precio, queda el de
-    // antes; si nunca se leyó, la página dice de qué ficha le falta el precio y no la suma.
-    const fichaSub = (subs || []).some((s) => ((s && s.spotState && s.spotState.balances) || []).some((b) => String(b.coin).startsWith('+') && +b.total));
-    if ((((spot && spot.balances) || []).some((b) => b.coin !== 'USDC' && +b.total) || fichaSub) && Date.now() - midsT >= MIDS_CADA_MS) {
-      try { const m = await pedir({ type: 'allMids' }); if (m && typeof m === 'object') { midsMem = m; midsT = Date.now(); } } catch { midsT = Date.now() - MIDS_CADA_MS + 120000; /* prueba de nuevo en dos minutos */ }
-    }
+    await leerMids(spot, SUBS.ult && SUBS.ult.v);
     // Sin órdenes a la vista se mira una vez más, y sólo si hace poco las hubo (24/11: antes miraba dos veces más siempre).
     if (tocaOrdenes && !ordenes.length && Date.now() - ordenVista < 3 * 60000) { await esperar(1500); ordenes = await leerOrdenes(); }
     if (gen !== lecturaGen) return;   // otra lectura, más nueva, la reemplazó
     if (tocaOrdenes) { ordenesMem = Array.isArray(ordenes) ? ordenes : []; ordenesT = Date.now(); }
     if (Array.isArray(ordenes) && ordenes.length) { ordenVista = Date.now(); try { localStorage.setItem('ordenVista', String(ordenVista)); } catch { /* */ } }
     ultimoBien = Date.now(); fallasHL = 0;
-    ultimoDato = { cuenta, perp, spot, ordenes: Array.isArray(ordenes) ? ordenes : [], fills: Array.isArray(fills) ? fills : [], subs };
+    ultimoDato = { cuenta, perp, spot, ordenes: Array.isArray(ordenes) ? ordenes : [], fills: Array.isArray(fills) ? fills : [], subs: SUBS.ult, subsDeAhora: !!SUBS.ult && SUBS.ult.t >= ocupadoDesde };
     pintar(ultimoDato);
     pintarFresco();
   } catch (e) {
@@ -3172,6 +3223,7 @@ const grafTitulo = el('h2', {}, 'Ganancia por día en Hyperliquid');
 let grafMotor = null;   // con qué se dibujó la última vez: { nota } si es de todo el motor; null si es sólo Hyperliquid
 function diaDelMotor(x, hoy, abiertaHoy, k, delPC) {
   const hl = x.g;   // lo de Hyperliquid (hoy, con lo abierto)
+  if (x.d === hoy && k.incompleta && k.hoy == null) return { ...x, g: null, hl, otros: null, tipo: 'hl' };   // 22/12: hoy todavía no se sabe: no se dibuja ni se cuenta
   if (x.d === hoy) return k.hoy == null ? { ...x, hl, otros: null, tipo: 'hl' } : { ...x, g: k.hoy, hl, otros: k.hoy - hl, tipo: 'entero' };
   const atras = Math.round((inicioDe(hoy) - inicioDe(x.d)) / 86400e3), e = delPC ? delPC.get(atras) : null;
   if (e && e[2] === 1) return { ...x, g: e[1], hl, otros: e[1] - hl, tipo: 'entero' };
@@ -3185,7 +3237,8 @@ function grafico(dias, hoy, abiertaHoy, cuenta) {
   let todos = []; for (let t = inicioDe(primero); t <= inicioDe(hoy); t += 86400e3) { const d = diaDe(t + 12 * 3600e3), v = dias.get(d); todos.push({ d, g: (v ? v.g : 0) + (d === hoy ? abiertaHoy : 0), n: v ? v.n : 0 }); }
   const cajaPC = cajaDe(N.dato), k = cajaPC && plataHL ? cuentas() : null;
   const delPC = cajaPC && Array.isArray(cajaPC.d) ? new Map(cajaPC.d.filter((e) => Array.isArray(e) && e[0] >= 1 && typeof e[1] === 'number' && Number.isFinite(e[1])).map((e) => [Math.round(e[0]), e])) : null;
-  if (k) todos = todos.map((x) => diaDelMotor(x, hoy, abiertaHoy, k, delPC));
+  if (k) todos = todos.map((x) => diaDelMotor(x, hoy, abiertaHoy, k, delPC)).filter((x) => x.g != null);
+  if (!todos.length) { caja.append(el('p', { class: 'sub' }, LEYENDO)); return caja; }
   grafTitulo.textContent = k ? 'Ganancia por día' : 'Ganancia por día en Hyperliquid';
   let anchoNum = 46 * U; let ctx = null; try { ctx = document.createElement('canvas').getContext('2d'); ctx.font = `600 ${15 * U}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; anchoNum = ctx.measureText('−10,07').width; } catch { /* queda la cuenta a ojo */ }
   const ancho = Math.max(120, Math.min(560, app.clientWidth || 328) - 18);
@@ -3296,7 +3349,7 @@ function queHace(ordenes) {
   if (!renglones.length) return null;
   return el('div', { class: 'tarjeta ahora' }, ...renglones);   // 28/11: va en «Ver más detalle», «Cada mercado, con todo»
 }
-function pintar({ cuenta, perp, spot, ordenes, fills, subs }) {
+function pintar({ cuenta, perp, spot, ordenes, fills, subs, subsDeAhora }) {
   if (CARA.cerrada) return;   // protegida con la cara: nada de datos hasta que se abre
   U = medirLetra();
   const hoyDia = diaDe(Date.now()), hoy = inicioDe(hoyDia);
@@ -3323,14 +3376,14 @@ function pintar({ cuenta, perp, spot, ordenes, fills, subs }) {
   // Si lo último fue cerrar tomando (el freno, un arranque o la salida de los 60 min) y no hay órdenes: puede ser la pausa
   // del freno, que dura 30 minutos desde el cierre.
   const pausa = !operando && !p && ultFill && ultFill.crossed && Date.now() - ultFill.time < 31 * 60000;
-  const usdc = (spot.balances || []).find((b) => b.coin === 'USDC');
+  const enSpot = (spot && Array.isArray(spot.balances) && spot.balances) || [], usdc = enSpot.find((b) => b && b.coin === 'USDC');
   const saldo = usdc ? +usdc.total : 0;
   const diaCon = dia + abierta, totalCon = total + abierta;
   // 01/12: LO QUE VALE LA CUENTA DE HYPERLIQUID, igual que lo cuenta motor/analisis/total-de-todo.mjs: los dólares (USDC), más
   // las otras fichas al precio de hoy (hoy, un resto de HYPE), más lo abierto en las tres bolsas. Antes «Plata» era sólo el
   // USDC: con 0,68 USD de HYPE en la cuenta, los dos números no coincidían.
   let fichas = 0; const sinPrecio = [], partesHL = [`USDC ${dos(saldo)}`];
-  for (const b of spot.balances || []) {
+  for (const b of enSpot) {
     if (!b || b.coin === 'USDC' || !+b.total) continue;
     // 14/12: las fichas de Outcome («+708550» en el saldo) tienen su precio en allMids como «#708550»; si su mercado ya cerró
     // y la bolsa no pagó todavía (o el precio guardado es de antes de que existiera), van a lo que costaron. Antes no se
@@ -3343,8 +3396,12 @@ function pintar({ cuenta, perp, spot, ordenes, fills, subs }) {
   }
   // 21/12: las subcuentas de la principal, como las cuenta total-de-todo.mjs: su USDC de contado, sus fichas de Outcome y lo que
   // vale su parte de perpetuos. Van en la misma fila de Hyperliquid (con su nombre en el detalle).
+  // 22/12: si la lectura es de ahora, se guarda con lo que vale la principal; si es la guardada, tiene que valer todavía (SUBS).
+  const propia = saldo + fichas;
+  if (subs && subsDeAhora && usdc && subs.base !== propia) { subs.base = propia; guardarSubs(cuenta, subs); }
+  const subsValen = !!subs && Date.now() - subs.t <= SUBS_VALE_MS && (subsDeAhora || (subs.base != null && Math.abs(propia - subs.base) <= DESVIO_CAJA));
   let enSubs = 0;
-  for (const s of Array.isArray(subs) ? subs : []) {
+  for (const s of subsValen ? subs.v : []) {
     if (!s || typeof s !== 'object') continue;
     let v = 0;
     for (const b of (s.spotState && s.spotState.balances) || []) {
@@ -3361,7 +3418,9 @@ function pintar({ cuenta, perp, spot, ordenes, fills, subs }) {
   }
   if (Math.abs(abierta) >= 0.005) partesHL.push(`incluye abierto ${usd(abierta).replace(' USD', '')}`);
   // Lo de Hyperliquid para los números de arriba (en cuenta unificada, USDC spot ya incluye lo abierto). Las comisiones de hoy salen de las llenadas.
-  plataHL = { dia: diaCon, total: totalCon, saldo, vale: saldo + fichas + enSubs, subs: enSubs, subSin: subs == null, detalle: partesHL.length > 1 ? partesHL.join(' · ') : '', sinPrecio, fee: deHoy.reduce((t, f) => t + (+f.fee || 0), 0), dolar, completo };
+  // «falta» (22/12): lo que no se pudo leer. Con algo ahí, «vale» está incompleto y ningún número sale de él (cuentas()).
+  const falta = [...(usdc ? [] : ['el saldo de Hyperliquid']), ...(subsValen ? [] : [SIN_SUBS]), ...(sinPrecio.length && !midsMem ? ['el precio de ' + conY(sinPrecio)] : [])];
+  plataHL = { dia: diaCon, total: totalCon, saldo, vale: propia + enSubs, subs: enSubs, falta, sinSubs: !!subs && !subs.v.length, detalle: partesHL.length > 1 ? partesHL.join(' · ') : '', sinPrecio, fee: deHoy.reduce((t, f) => t + (+f.fee || 0), 0), dolar, completo };
   // Las operaciones de hoy, por mercado, para «Qué está haciendo»: cuántas, cuánto dieron y la hora de la última.
   opsHoyHL = new Map(); for (const f of deHoy) { const m = String(f.coin).split(':').pop(); if (!opsHoyHL.has(m)) opsHoyHL.set(m, { n: 0, g: 0, ult: 0 }); const x = opsHoyHL.get(m); x.n++; x.g += netoDe(f); if (f.time > x.ult) x.ult = f.time; }
   const porMercado = new Map(); for (const o of nuestras) if (!o.isTrigger) porMercado.set(o.coin, (porMercado.get(o.coin) || 0) + 1);
