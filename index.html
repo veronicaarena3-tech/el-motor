@@ -253,6 +253,10 @@ ul.mercados li + li.plegado { border-top: 1px solid var(--borde); }
 .plata ul.ops .que { color: var(--texto); }
 .plata ul.ops .que .gris, .donde ul.ops .que .gris { display: block; font-size: var(--f15); color: var(--suave); font-weight: 400; }
 .donde ul.ops li.merc { padding-left: 30px; } .donde ul.ops li.merc .que { font-weight: 500; } .donde ul.ops li.lugar-tot .que { font-weight: 700; }
+.ctl ul.ops li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .ctl ul.ops .que { flex: 1 1 0; min-width: 7.5em; overflow-wrap: anywhere; } .ctl ul.ops .res { margin-left: auto; } .ctl-ne { color: var(--texto) !important; }
+.ctl-p { flex: none; width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: var(--f17); border: 2px solid; }
+.ctl-v { background: var(--verde-fondo); color: var(--verde); } .ctl-a { background: var(--ambar-fondo); color: var(--ambar); } .ctl-r { background: var(--rojo-fondo); color: var(--rojo); }
+.ctl-meta { font-size: var(--f17); margin: 4px 0 8px; } .ctl-meta b { font-size: 1.7em; } .ctl .progreso-pista { margin-bottom: 14px; }
 .donde h4.sub-mov { margin: 18px 0 6px; font-size: var(--f15); font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
 .donde ul.ops .que { font-weight: 600; font-size: var(--f17); } .donde ul.ops .res { font-weight: 700; font-size: var(--f17); }
 /* 18/12: un lugar con sus mercados (y «Mover plata» con sus pasos) es un desplegable: el renglón se toca y se abre debajo */
@@ -1332,7 +1336,7 @@ function cuentas() {
       avisos.length = 0;   // lo de la base de las 00:00, los lugares sin dato y los precios cambian la caja, no estos números
       if (!N.fresco && N.recibido) avisos.push(`Otros lugares: dato de ${cuandoEs(N.recibido)}`);
       else if (!fz.fresco) avisos.push(`Dato de ${cuandoEs(fz.t)}`);
-      if (porCaja != null) avisos.push(`${enViaje > 0 ? 'Sin anotar / en viaje' : 'En viaje / sin anotar'}: ${enViaje > 0 ? '+' : '−'}${dos(Math.abs(enViaje))} USD`);
+      // 23/12, ella: «jamás voy a entender lo de en viaje»: casi siempre eran dos lecturas de minutos distintos. No se muestra más acá.
     }
   }
   // «Quedan»: lo que falta para el tope total, todos los lugares sumados (con el freno, el suyo: con ese número frena). El tope de
@@ -1361,16 +1365,17 @@ function premioEstimadoDe(pe) {
   if (!diaIso(dc) || !diaIso(dh) || ![ec, pc, eh].every((v) => Number.isFinite(v) && v >= 0)) return null;
   const p = Array.isArray(pe.p) && Number.isInteger(pe.p[0]) && pe.p[0] > 0 && Number.isFinite(pe.p[1]) && pe.p[1] >= 0 ? [pe.p[0], Math.round(pe.p[1])] : null;
   const k = Array.isArray(pe.k) && pe.k.length === 2 && pe.k.every((v) => Number.isFinite(v) && v >= 0) ? pe.k : null;   // (23/12) ya confirmado: [llegó, falta]
-  return { c: [dc, ec, pc], h: [dh, eh], p, k };
+  return { c: [dc, ec, pc], h: [dh, eh], p, k, j: pe.j === 1 };
 }
 // «~67 USD»: un estimado no lleva centavos (con menos de 10, un decimal)
 const aprox = (v) => '~' + v.toLocaleString('es-AR', { maximumFractionDigits: v >= 10 ? 0 : 1 }) + ' USD';
 function lineaEstimado(e, confirmado = false, ahora = Date.now()) {
-  if (!e || !(ahora - (PREM.et || 0) < 2 * 3600e3)) return null;   // uno guardado de hace más de 2 h, no (pudo cambiar de día)
+  if (!e || !e.j || !(ahora - (PREM.et || 0) < 2 * 3600e3)) return null;   // 23/12: sin «j» es la cuenta vieja, que daba de más: no se muestra
+  //   // uno guardado de hace más de 2 h, no (pudo cambiar de día)
   const [dc, ec, pc] = e.c, [, eh] = e.h;
   // (23/12) con los premios de ese día confirmados (llegados o por llegar), su estimado no se muestra más
-  if (ec >= 0.05 && !(pc > 0) && !e.k && !(confirmado && diaDe(ahora) !== dc)) return (diaDe(ahora) === dc ? 'para mañana ' : 'llegan hoy ') + aprox(ec) + ' (estimado)';
-  if (eh >= 0.05) return 'hoy van ' + aprox(eh) + ' (estimado)';
+  if (ec >= 0.05 && !(pc > 0) && !e.k && !(confirmado && diaDe(ahora) !== dc)) return (diaDe(ahora) === dc ? 'mañana ' : 'llegan hoy ') + aprox(ec);
+  if (eh >= 0.05) return 'mañana ' + aprox(eh) + ' por ahora';
   return null;
 }
 function bloquePremios() {
@@ -1378,8 +1383,9 @@ function bloquePremios() {
   if (!cobra && !est) return null;
   const caja = el('details', { class: 'premios' });
   if (PREM.abierto) caja.open = true; caja.addEventListener('toggle', () => { PREM.abierto = caja.open; });   // no se cierra solo al repintar
-  const linea = cobra ? [el('b', {}, 'confirmados hoy ' + usd(p.cob + p.pen)), p.pen > 0 ? ' · llegaron ' + usd(p.cob) + ' · faltan ' + usd(p.pen) : ' · ya llegaron todos', ...(est ? [' · ' + est] : [])] : [est];
-  caja.append(el('summary', {}, '🏆 Premios de Outcome: ', ...linea));
+  // 23/12, ella: «Demasiado texto… qué significa hoy van» — «Menos texto»: una línea; lo demás, al tocarla
+  const linea = cobra ? [p.pen > 0 ? 'faltan ' : 'llegaron ', el('b', {}, usd(p.pen > 0 ? p.pen : p.cob)), ...(est ? [' · ' + est] : [])] : [est];
+  caja.append(el('summary', {}, '🏆 Premios: ', ...linea));
   if (cobra) {
     if (p.cu?.length > 1) caja.append(el('ul', { class: 'ops premios-l premios-cu' }, ...p.cu.map(([n, a, b]) => el('li', {}, el('span', { class: 'que' }, n, el('span', { class: 'gris' }, !(b > 0) ? 'llegó' : a > 0 ? `llegó ${usd(a)} · falta ${usd(b)}` : 'falta')), el('span', { class: 'res ' + (b > 0 ? '' : 'gana') }, usd(a + b))))));
     const ul = el('ul', { class: 'ops premios-l' });
@@ -1491,7 +1497,7 @@ function bloqueTotalYPlata() {
   // 3 · lo ganado: hoy hay − lo puesto + lo sacado
   const ganado = k.hay == null ? null : k.hay - caja.entro, oLeyendo = (x) => (x == null ? el('b', {}, LEYENDO) : el('b', { class: clase(x) }, usd(x)));
   out.push(linea('tp-num tp-sep', 'Ganado en total: ', oLeyendo(ganado)));
-  if (k.fz && !k.deCaja && Math.abs(k.enViaje) >= 0.5) out.push(linea('tp-nota', `Ojo: ${usd(k.enViaje)} pueden ser plata sin anotar o en viaje entre lugares.`));
+  if (k.fz && !k.deCaja && Math.abs(k.enViaje) >= 0.5) out.push(linea('tp-nota', `Ojo: ${usd(k.enViaje)} de diferencia: puede faltar anotar plata que entró o salió.`));
   // 4 · lo ganado este mes y los meses de antes
   const ms = mesesDe(caja);
   if (ms) {
@@ -2216,11 +2222,45 @@ function resumenTxf() {
   if (d.e === 'Opera') return 'opera · ' + usd(Number(d.neto) || 0);
   return (d.e === 'Parando' ? 'parando' : 'parado') + (d.por ? ': ' + d.por.split(':')[0].toLowerCase() : '');
 }
+// ---------- LA TABLA DE CONTROL (23/12/2026) ----------
+// Ella: «una especie de tabla diaria… relámpago: opero esto, ganó aquello, necesita esto otro… verde si está al día, amarillo si está en
+// proceso, rojo si está demorada». La arma motor2 (motor/control-tabla/tabla.mjs, «control <seña>»): { v: 1, t, meta?: { n, usd, lleva?, c },
+// f: [{ n nombre, g grupo, c 'v'|'a'|'r', op qué operó, u? USD de hoy, ne? qué necesita }] }.
+const CLAVE_CTL = 'ctl1', CTL = { dato: null, recibido: 0, pidiendo: false, pedido: 0, sinRespuesta: false, cargado: false };
+const ctlBien = (r) => !!r && r.v === 1 && Array.isArray(r.f) && r.f.every((x) => x && typeof x.n === 'string' && ['v', 'a', 'r'].includes(x.c));
+const CTL_PAL = { v: 'al día', a: 'en proceso', r: 'demorada' };
+async function pedirCtl() {
+  const canal = leerCanal(); if (!canal || CTL.pidiendo || CARA.cerrada) return;
+  CTL.pidiendo = true; CTL.pedido = Date.now(); const id = sena(); let r = null;
+  try { const base = await publicar(canal, 'control ' + id); r = await esperarRespuesta(canal, 'control', id, 20, base); } catch { /* sin señal */ }
+  CTL.pidiendo = false; CTL.sinRespuesta = !ctlBien(r);
+  if (ctlBien(r)) { CTL.dato = r; CTL.recibido = Date.now(); try { localStorage.setItem(CLAVE_CTL, JSON.stringify({ t: CTL.recibido, r })); } catch { /* sin lugar */ } }
+  pintarNovedades();
+}
+function mirarCtl() {
+  if (!CTL.cargado) { CTL.cargado = true; try { const g = JSON.parse(localStorage.getItem(CLAVE_CTL) || 'null'); if (g && g.t > 0 && ctlBien(g.r)) { CTL.dato = g.r; CTL.recibido = g.t; } } catch { /* nada guardado */ } }
+  if (!leerCanal() || CTL.pidiendo || CARA.cerrada || document.hidden || Date.now() - canalLleno < CANAL_LLENO_MS || !canalAlcanza()) return;
+  if (Date.now() - CTL.pedido > (tabActiva === 'hoy' ? OTC_ABIERTO_MS : OTC_CERRADO_MS)) pedirCtl();
+}
+function tarjetaControl() {
+  const caja = el('section', { class: 'tarjeta donde ctl', 'aria-label': 'Control' }), d = CTL.dato;
+  const punto = (c) => el('span', { class: 'ctl-p ctl-' + c, role: 'img', 'aria-label': CTL_PAL[c] }, c === 'v' ? '✓' : c === 'a' ? '…' : '!');
+  if (!d) { caja.append(el('h3', {}, 'Control'), el('p', { class: 'chica' }, CTL.sinRespuesta ? 'El servidor no contestó. Pruebo de nuevo.' : 'Buscando…')); return caja; }
+  const m = d.meta, n = (v) => Math.round(v).toLocaleString('es-AR').replace('-', '−');
+  if (m && Number.isFinite(m.lleva)) caja.append(el('h3', {}, m.n), el('div', { class: 'ctl-meta' }, el('b', { class: clase(m.lleva) }, n(m.lleva)), ` de ${n(m.usd)} USD`), el('div', { class: 'progreso-pista', 'aria-hidden': 'true' }, el('div', { class: 'progreso-lleno ' + (m.lleva < 0 ? 'pierde' : 'gana'), style: `width:${Math.min(100, Math.max(0, Math.round((m.lleva / m.usd) * 100)))}%` })));
+  else caja.append(el('h3', {}, 'Control'));
+  caja.append(el('ul', { class: 'ops' }, ...d.f.map((x) => el('li', {}, punto(x.c),
+    el('span', { class: 'que' }, x.n, el('span', { class: 'gris' }, x.op || ''), ...(x.ne ? [el('span', { class: 'gris ctl-ne' }, 'Necesita: ' + x.ne)] : [])),
+    el('span', { class: 'res ' + (Number.isFinite(x.u) ? clase(x.u) : '') }, Number.isFinite(x.u) ? usd(x.u) : '')))));
+  if (Date.now() - CTL.recibido > 10 * 60000) caja.append(el('p', { class: 'chica' }, 'dato de ' + cuandoEs(CTL.recibido)));
+  return caja;
+}
 function pintarHoyExtras() {
   const out = [];
   mirarAgenda();   // (11/12) trae también las tendencias
   mirarOtc();      // (15/12) las copias de Outcome «toca»
   mirarTxf();      // (16/12) el robot de TxFlow
+  mirarCtl();      // (23/12) la tabla de control
   // 11/12 12:30, ella: «necesito que en vivo esté debajo de últimas operaciones»: «En vivo» va primero, pegado a las operaciones.
   if (vivoInfo.hay || mercadosEl.childElementCount > 0) {
     const lblVivo = vivoInfo.n ? `⚡ En vivo (${vivoInfo.n})` : '⚡ En vivo';
@@ -2253,7 +2293,8 @@ function pintarHoyExtras() {
   // también» y «Sin tanto texto»: arriba «Ahora» a la vista (nombre, estado en una o dos palabras y número), debajo «Dónde operó
   // hoy» (un renglón por lugar, que suman Hoy). Lo demás, en desplegables. «Ahora» a la vista no cuenta como abierto: toca y
   // TxFlow se piden al ritmo de cerrado (cada 15 min), para no gastar el canal.
-  hoyExtrasEl.replaceChildren(tarjetaAhora(ahora), ...(plataHL ? [bloqueDonde()] : []));
+  // 23/12, ella: la tabla de control «más que todo esto»: va primero, y «Ahora» y «Dónde operó hoy» quedan en un desplegable
+  hoyExtrasEl.replaceChildren(tarjetaControl(), ...pliegue('detallehoy', 'Detalle', 'el detalle', () => [tarjetaAhora(ahora), ...(plataHL ? [bloqueDonde()] : [])], { label: 'Detalle' }));
 }
 // DE DÓNDE VIENE la ganancia de hoy: lo mismo que «Por mercado» del detalle del día (datosDelDia), sumado por lugar, del que
 // más dejó al que más sacó; debajo de cada lugar, en gris, su mercado que más pesó. Lo que cambió la plata sin una operación
