@@ -1384,7 +1384,8 @@ function bloquePremios() {
   const caja = el('details', { class: 'premios' });
   if (PREM.abierto) caja.open = true; caja.addEventListener('toggle', () => { PREM.abierto = caja.open; });   // no se cierra solo al repintar
   // 23/12, ella: «Demasiado texto… qué significa hoy van» — «Menos texto»: una línea; lo demás, al tocarla
-  const linea = cobra ? [p.pen > 0 ? 'faltan ' : 'llegaron ', el('b', {}, usd(p.pen > 0 ? p.pen : p.cob)), ...(est ? [' · ' + est] : [])] : [est];
+  // 27/12, ella: «quiero ver cuánto hay para cobrar en el día presente y cuánto se cobró ya»: siempre los dos números
+  const linea = cobra ? ['hoy cobrado ', el('b', {}, usd(p.cob).replace(' USD', '')), ' de ', el('b', {}, usd(p.cob + p.pen)), ...(est ? [' · ' + est] : [])] : [est];
   caja.append(el('summary', {}, '🏆 Premios: ', ...linea));
   if (cobra) {
     if (p.cu?.length > 1) caja.append(el('ul', { class: 'ops premios-l premios-cu' }, ...p.cu.map(([n, a, b]) => el('li', {}, el('span', { class: 'que' }, n, el('span', { class: 'gris' }, !(b > 0) ? 'llegó' : a > 0 ? `llegó ${usd(a)} · falta ${usd(b)}` : 'falta')), el('span', { class: 'res ' + (b > 0 ? '' : 'gana') }, usd(a + b))))));
