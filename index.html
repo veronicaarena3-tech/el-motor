@@ -1512,12 +1512,15 @@ function bloqueTotalYPlata() {
 }
 let vivoInfo = { hay: false, n: 0, alerta: '' };
 const ESCALA_OBJETIVOS = [
-  // 16/12 (ella, PED-117/118): el baúl arranca de nuevo; día 1 = 16/12, días 10, 20, 30 y 40
-  { id: 'e1', num: 1, parte: 'Base del cofre', fecha: '16/12', inicio: '2026-12-16', fin: '2026-12-24', titulo: 'Etapa 1', detalle: 'Día 1 · 100 USD/día', metaDia: 100 },
-  { id: 'e2', num: 2, parte: 'Cuerpo del cofre', fecha: '25/12', inicio: '2026-12-25', fin: '2027-01-03', titulo: 'Etapa 2', detalle: 'Día 10 · 200 USD/día', metaDia: 200 },
-  { id: 'e3', num: 3, parte: 'Herrajes de oro', fecha: '04/01', inicio: '2027-01-04', fin: '2027-01-13', titulo: 'Etapa 3', detalle: 'Día 20 · 300 USD/día', metaDia: 300 },
-  { id: 'e4', num: 4, parte: 'Cerradura real', fecha: '14/01', inicio: '2027-01-14', fin: '2027-01-23', titulo: 'Etapa 4', detalle: 'Día 30 · 400 USD/día', metaDia: 400 },
-  { id: 'e5', num: 5, parte: 'Tapa y tesoro', fecha: '24/01', inicio: '2027-01-24', fin: '2099-12-31', titulo: '+1.000/día', detalle: 'Día 40 · más de 1.000 USD/día', metaDia: 1000 },
+  // 16/12 (ella, PED-117/118): el baúl arranca de nuevo; día 1 = 16/12.
+  // 31/12 (ella, Sala CEL-MYBZUNLA): «Cofre dejar como etapa 1 100 por día desde el día que inició y hasta el 15/1… las siguientes
+  // etapas no completar». Antes: 100 hasta el 24/12, 200 hasta el 03/01, 300, 400 y +1.000. Las etapas 2 a 5 quedan dibujadas,
+  // sin meta ni fecha (sinDefinir), hasta que ella las diga.
+  { id: 'e1', num: 1, parte: 'Base del cofre', fecha: '16/12 al 15/01', inicio: '2026-12-16', fin: '2027-01-15', titulo: 'Etapa 1', detalle: '100 USD/día', metaDia: 100 },
+  { id: 'e2', num: 2, parte: 'Cuerpo del cofre', fecha: '', inicio: '9999-01-01', fin: '9999-01-01', titulo: 'Etapa 2', detalle: 'sin definir', metaDia: 0, sinDefinir: true },
+  { id: 'e3', num: 3, parte: 'Herrajes de oro', fecha: '', inicio: '9999-01-01', fin: '9999-01-01', titulo: 'Etapa 3', detalle: 'sin definir', metaDia: 0, sinDefinir: true },
+  { id: 'e4', num: 4, parte: 'Cerradura real', fecha: '', inicio: '9999-01-01', fin: '9999-01-01', titulo: 'Etapa 4', detalle: 'sin definir', metaDia: 0, sinDefinir: true },
+  { id: 'e5', num: 5, parte: 'Tapa y tesoro', fecha: '', inicio: '9999-01-01', fin: '9999-01-01', titulo: 'Etapa 5', detalle: 'sin definir', metaDia: 0, sinDefinir: true },
 ];
 // 23/12 00:29 (ella: «Los objetivos son por monto del día, luego adelantar lo del 24 y 25 lo antes posible. Y luego cubrir lo que
 // no se pudo desde que iniciamos el 16/12 y que se vaya pintando el cofre de acuerdo a los logros»). Reemplaza el reparto del
@@ -1533,16 +1536,17 @@ const ESCALA_OBJETIVOS = [
 // saca de acá, entre las dos marcas, y las prueba solas.
 // ---- reparto: empieza ----
 const OBJ_DIA1 = ESCALA_OBJETIVOS[0].inicio, OBJ_ADELANTO = ['2026-12-24', '2026-12-25'], OBJ_ADELANTO_DESDE = '2026-12-22', OBJ_NADA = 1e-6;
+const OBJ_FIN = ESCALA_OBJETIVOS.reduce((a, m) => (m.metaDia > 0 && m.fin > a ? m.fin : a), '');   // el último día con meta (31/12: el 15/01); más allá no hay nada que pintar
 const diaMas = (d, n) => diaDe(inicioDe(d) + n * 86400e3 + 12 * 3600e3);
 const metaDelDia = (d) => ESCALA_OBJETIVOS.find((m) => d >= m.inicio && d <= m.fin)?.metaDia || 0;
 // tramos: [{ dias: ['2026-12-16'], g: 54.8 }, …], en orden. Un tramo es un día; o varios, si de ellos se sabe la suma y no cada uno.
 // Devuelve cuánto tiene cubierto cada día: Map día → usd.
 function repartirObjetivos(tramos) {
-  const cubierto = new Map(), pintado = []; let debe = 0;
+  const cubierto = new Map(), pintado = []; let debe = 0, sobra = 0;   // sobra (31/12): lo ganado que ya no entra en el cofre (todo lleno hasta OBJ_FIN)
   for (const { dias, g } of tramos) {
     const dia = dias[dias.length - 1];
     if (g < 0) {
-      let perdio = -g;
+      let perdio = -g; { const x = Math.min(perdio, sobra); sobra -= x; perdio -= x; }   // primero, de lo que no había entrado
       const sacar = (cuales) => {
         for (let i = pintado.length - 1; i >= 0 && perdio > OBJ_NADA; i--) {
           const p = pintado[i]; if (!(p.usd > 0) || !cuales(p)) continue;
@@ -1561,7 +1565,8 @@ function repartirObjetivos(tramos) {
     dias.forEach(pintar);
     if (dia >= OBJ_ADELANTO_DESDE) OBJ_ADELANTO.forEach(pintar);
     for (let d = OBJ_DIA1; d < dia && queda > OBJ_NADA; d = diaMas(d, 1)) pintar(d);
-    for (let d = diaMas(dia, 1), n = 0; n < 4000 && queda > OBJ_NADA; d = diaMas(d, 1), n++) pintar(d);
+    for (let d = diaMas(dia, 1), n = 0; n < 4000 && d <= OBJ_FIN && queda > OBJ_NADA; d = diaMas(d, 1), n++) pintar(d);
+    if (queda > OBJ_NADA) sobra += queda;
   }
   return cubierto;
 }
@@ -1616,8 +1621,7 @@ function datosEscalaObjetivos() {
   let metaTotal = 0, pintado = 0;
   const etapas = ESCALA_OBJETIVOS.map((m) => {
     const estado = hoyDia > m.fin ? 'hecha' : hoyDia >= m.inicio ? 'actual' : 'proxima';
-    // la etapa 5 no tiene fin: se cuenta con 10 días a 1.000
-    const metaEtapa = m.metaDia * (m.fin === '2099-12-31' ? 10 : Math.round((inicioDe(m.fin) - inicioDe(m.inicio)) / 86400e3) + 1);
+    const metaEtapa = m.sinDefinir ? 0 : m.metaDia * (Math.round((inicioDe(m.fin) - inicioDe(m.inicio)) / 86400e3) + 1);
     const usa = Math.min(metaEtapa, enTre(m, cubierto)), dias = [...porDia.keys()].filter((d) => d >= m.inicio && d <= m.fin).length;
     metaTotal += metaEtapa; pintado += usa;
     return { ...m, estado, metaEtapa, dias, promReal: dias ? enTre(m, porDia) / dias : null, pct: porCiento(usa, metaEtapa) };
@@ -1642,7 +1646,7 @@ function bloqueEscalaObjetivos() {
     el('div', { class: 'cofre-head' },
       el('h2', { class: 'cofre-tit' }, 'Objetivos'),
       ...(leyendo ? [] : [el('span', { class: 'cofre-pill' }, `${pctTotal} %`)])),
-    renglon('Hoy', enteroDe(deHoy.tiene), enteroDe(deHoy.meta)),
+    renglon('Hoy', enteroDe(deHoy.tiene), deHoy.meta > 0 ? enteroDe(deHoy.meta) : ''),
     ...(adelanto ? [renglon('24 y 25', enteroDe(adelanto.tiene), enteroDe(adelanto.meta))] : []),
     renglon('Faltaba desde el 16/12', enteroDe(faltaba, true)));
 
@@ -1770,13 +1774,13 @@ function bloqueEscalaObjetivos() {
   for (const c of callouts) {
     const st = etapas[c.idx];
     const esRojo = rojoIdx(c.idx);
-    const rotulo = leyendo ? `${st.num}· …` : `${st.num}· ${st.pct}%`, largo = Math.max(46, rotulo.length * fC * 0.56 + 4);   // la raya no pisa el rótulo
+    const rotulo = leyendo ? `${st.num}· …` : st.sinDefinir ? `${st.num}· —` : `${st.num}· ${st.pct}%`, largo = Math.max(46, rotulo.length * fC * 0.56 + 4);   // la raya no pisa el rótulo
     const lx2 = c.align === 'start' ? Math.min(c.tx, c.x + largo) : Math.max(c.tx, c.x - largo);
     svg.append(
       sv('line', { x1: lx2, y1: c.y - 4, x2: c.tx, y2: c.ty, stroke: esRojo ? 'var(--rojo)' : st.pct > 0 ? 'var(--cab-borde)' : 'var(--eje)', 'stroke-width': 1.2, 'stroke-dasharray': st.pct > 0 || esRojo ? '' : '2 2' }),
       sv('text', { x: c.x, y: c.y, 'text-anchor': c.align, 'font-size': fC, 'font-weight': st.estado === 'actual' ? '700' : '600', fill: esRojo ? 'var(--rojo)' : st.pct > 0 ? 'var(--texto)' : 'var(--suave)' }, rotulo));
   }
-  svg.setAttribute('aria-label', leyendo ? 'Cofre de oro, dividido en 5 etapas. Leyendo.' : `Cofre de oro al ${pctTotal} por ciento total, dividido en 5 etapas.`);
+  svg.setAttribute('aria-label', leyendo ? 'Cofre de oro, dividido en 5 etapas. Leyendo.' : `Cofre de oro, dividido en 5 etapas. La etapa 1 va al ${pctTotal} por ciento; las otras cuatro están sin definir.`);
   card.append(svg);
 
   const lista = el('ul', { class: 'ops cofre-lista' });
@@ -1788,10 +1792,10 @@ function bloqueEscalaObjetivos() {
           el('span', { class: 'res ' + clase(e.promReal) }, `${e.pct} %`),
           el('span', { class: 'gris' }, `${usd(e.promReal)}/d · ${subDer}`))
       : el('div', { class: 'der' },
-          el('span', { class: 'res abrio' }, leyendo ? (e.estado === 'actual' ? LEYENDO : '—') : `${e.pct} %`),
+          el('span', { class: 'res abrio' }, leyendo ? (e.estado === 'actual' ? LEYENDO : '—') : e.sinDefinir ? '—' : `${e.pct} %`),
           el('span', { class: 'gris' }, '—'));
     lista.append(el('li', e.estado === 'actual' ? { class: 'actual' } : {},
-      el('span', { class: 'que' }, `Etapa ${e.num} · ${e.fecha}`, el('span', { class: 'gris' }, `meta +${e.metaDia}/día`)),
+      el('span', { class: 'que' }, e.sinDefinir ? `Etapa ${e.num}` : `Etapa ${e.num} · ${e.fecha}`, el('span', { class: 'gris' }, e.sinDefinir ? 'sin definir' : `meta +${e.metaDia}/día`)),
       der,
       el('div', { class: 'cofre-bar-pista' + (esRojo ? ' pierde' : ''), 'aria-hidden': 'true' },
         el('div', { class: 'cofre-bar-lleno' + (e.pct >= 100 ? ' gana' : ''), style: `width:${e.pct}%` }))));
