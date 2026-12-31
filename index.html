@@ -3092,7 +3092,7 @@ function guardarSubs(cuenta, u) {
 }
 // 23/12 · Chica (la escalera propia) tiene la garantía repartida en los bolsillos io, para y xyz, que «subAccounts» no trae: sin esto
 // faltaban 96 USD y decía «En viaje / sin anotar −93,20». Si uno no contesta, la lectura entera no sirve (vale la última buena).
-const BOLSILLOS_SUB = { Chica: ['io', 'para', 'xyz'] };
+const BOLSILLOS_SUB = { Chica: ['io', 'para', 'xyz'], Diario: ['io', 'para', 'xyz'] };
 async function sumarBolsillos(v) {
   for (const s of v) for (const dex of (s && BOLSILLOS_SUB[s.name]) || []) {
     const c = await pedir({ type: 'clearinghouseState', user: s.subAccountUser, dex }), mas = parseFloat(c && c.marginSummary && c.marginSummary.accountValue);
